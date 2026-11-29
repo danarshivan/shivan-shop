@@ -3921,6 +3921,12 @@ html.detail-view-open .language-switcher{display:none!important}
 .detail-store-state-icon{width:16px;height:16px;flex-basis:16px;font-size:11px}
 .app.detail-mode #detailView .detail-actions-row{gap:7px;padding:0 18px calc(10px + env(safe-area-inset-bottom,0px))}
 .app.detail-mode #detailView .detail-actions-row .detail-buy{min-height:52px}
+.app.detail-mode #detailView .detail-actions-row{gap:8px}
+.app.detail-mode #detailView .detail-actions-row .detail-quantity{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;min-width:0;min-height:40px;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.app.detail-mode #detailView .detail-actions-row .detail-quantity h3{flex:0 0 auto;margin:0;color:#fff;font-size:14px;font-weight:700;line-height:1.2}
+.app.detail-mode #detailView .detail-actions-row .detail-quantity .qty{flex:0 1 164px;width:min(164px,calc(100% - 64px));min-width:0;min-height:40px;padding:2px 4px;gap:2px;justify-content:space-between}
+.app.detail-mode #detailView .detail-actions-row .detail-quantity .qty button{width:28px;height:30px;flex:0 0 28px;border-radius:7px;font-size:18px}
+.app.detail-mode #detailView .detail-actions-row .detail-quantity .qty span{min-width:15px}
 @media(max-width:360px){.app.detail-mode #detailView .detail-toolbar{grid-template-columns:36px minmax(0,1fr) auto;gap:5px;padding-right:max(9px,env(safe-area-inset-right,0px));padding-left:max(9px,env(safe-area-inset-left,0px))}.app.detail-mode #detailView .detail-toolbar .back{width:36px;height:36px;flex-basis:36px}.detail-toolbar-actions{gap:5px}.detail-toolbar-actions .detail-toolbar-action,.app.detail-mode #detailView .detail-toolbar-actions .detail-favorite{width:34px;height:34px;flex-basis:34px}.app.detail-mode #detailView .detail-toolbar .detail-toolbar-wordmark{font-size:15px}.detail-gallery-column{padding-right:11px;padding-left:11px}.app.detail-mode #detailView .detail-gallery{height:clamp(200px,28vh,230px);height:clamp(200px,28svh,230px);border-radius:19px}.detail-gallery-thumbnails{gap:6px}.detail-store-grid{gap:7px}.detail-store-card{padding:9px 7px}.detail-store-card-head{gap:5px}.detail-store-card-head>svg{width:18px;height:18px;flex-basis:18px}.detail-store-card-status{font-size:10px}.app.detail-mode #detailView .detail-side{padding-right:15px;padding-left:15px}.app.detail-mode #detailView .detail-actions-row{padding-right:15px;padding-left:15px}}
 @media(min-width:700px){.app.detail-mode #detailView .detail{padding:8px 28px calc(36px + env(safe-area-inset-bottom,0px));gap:16px}.app.detail-mode #detailView .detail-toolbar{border:1px solid rgba(148,121,224,.23);border-radius:18px}.app.detail-mode #detailView .detail-main{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr);align-items:start;gap:24px}.detail-gallery-column{padding:0}.app.detail-mode #detailView .detail-gallery{height:min(62dvh,690px);min-height:470px;border-radius:23px}.app.detail-mode #detailView .detail-side{gap:22px;padding:23px;border:1px solid rgba(148,121,224,.28);border-radius:21px;background:linear-gradient(145deg,#0c0b18,#080a14)}.app.detail-mode #detailView .detail-title{font-size:32px}.app.detail-mode #detailView .detail-price{font-size:26px}.app.detail-mode #detailView .detail-actions-row{padding-inline:0}.app.detail-mode #detailView .detail-content-section{margin-inline:0;padding-inline:22px}}
 @media(prefers-reduced-motion:reduce){.detail-gallery-thumbnails{scroll-behavior:auto}.detail-gallery-thumbnail,.detail-toolbar-actions button,.detail-actions-row .detail-buy{transition:none!important;animation:none!important}}
@@ -9391,15 +9397,14 @@ function renderDetailStoreAvailability(){
   const inventoryAvailable=productHasAvailableInventory(currentProduct)&&variantStock(currentProduct,selectedColor,selectedSize)>0;
   const heading=customerUiText("Store availability","بەردەستبوونا فرۆگەهان","توفر المتجر");
   const availableText=customerUiText("Available","بەردەست","متوفر");
-  const unavailableText=customerUiText("Out of stock","لە کۆگا نەماوە","نفدت الكمية");
-  const unassignedText=customerUiText("Not assigned","تەرخان نەکراوە","غير محدد");
+  const unavailableText=customerUiText("Unavailable","بەردەست نییە","غير متوفر");
   const stores=[{key:"shop1",name:"Shivan Shop 1"},{key:"shop2",name:"Shivan Shop 2"}];
   const cards=stores.map(store=>{
     const assigned=assignment===store.key||assignment==="both";
     const available=assigned&&inventoryAvailable;
-    const status=available?availableText:assigned?unavailableText:unassignedText;
-    const stateClass=available?"is-available":assigned?"is-unavailable":"is-unassigned";
-    const stateGlyph=available?"✓":assigned?"×":"—";
+    const status=available?availableText:unavailableText;
+    const stateClass=available?"is-available":"is-unavailable";
+    const stateGlyph=available?"✓":"×";
     return `<article class="detail-store-card ${stateClass}" data-assigned="${assigned}" data-available="${available}"><div class="detail-store-card-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18l-2-6H5l-2 6Z"/><path d="M5 10v10h14V10M9 20v-6h6v6"/><path d="M3 10a2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0"/></svg><strong>${escapeHtml(store.name)}</strong><span class="detail-store-chevron" aria-hidden="true">›</span></div><div class="detail-store-card-status ${stateClass}" role="status"><span class="detail-store-state-icon" aria-hidden="true">${stateGlyph}</span><span>${escapeHtml(status)}</span></div></article>`;
   }).join("");
   container.innerHTML=`<div class="detail-store-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18l-2-6H5l-2 6Z"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></svg><span>${escapeHtml(heading)}</span></div><div class="detail-store-grid">${cards}</div>`;
