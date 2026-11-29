@@ -17,7 +17,7 @@ function contextWithFunctions(functions, context = {}) {
 }
 
 assert.match(html, /id="storeView" class="view page shop-menu-collection-view store-page-view"/);
-assert.match(html, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/, "store pages use a two-column product grid");
+assert.match(html, /\.products\.store-page-products\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/, "store pages use three product columns on mobile");
 assert.match(html, /id="storePageGridButton"[\s\S]*id="storePageListButton"/, "store page offers grid and list layouts");
 assert.match(html, /id="storePageCategoryFilters"[\s\S]*id="storePageSortControl"[\s\S]*id="storePageFilterButton"/, "store page includes category, sorting, and filter controls");
 assert.match(html, /options\.preserveProductReturn\|\|options\.historyRestore\)[^;]*mainApp\.scrollTop/, "history Back restores the saved app scroll position");
@@ -124,7 +124,7 @@ const cardContext = contextWithFunctions(["renderProductCardAvailability", "rend
   getProductName: p => p.name, productDiscountPercent: p => p.discount || 0, isFavorite: () => false,
   productHasAvailableInventory: p => Number(p.stock) > 0, searchProductSizes: () => ["S", "M"],
   searchProductColors: () => [{ value: "#aabbcc", label: "Blue" }], safeImageUrl: value => value,
-  renderTimedDiscountBadge: () => "", renderProductPricing: () => "<del>20,000 IQD</del><strong>15,000 IQD</strong>",
+  renderTimedDiscountBadge: () => '<span class="product-countdown-badge">offer</span>', renderProductCardPricing: () => '<del class="original-price">20,000 IQD</del><strong class="product-card-current-price">15,000 IQD</strong>',
   refreshDiscountCountdownBadges() {},
 });
 const cardProduct = { id: 777, name: "Dress & Coat", image: "/real-dress.jpg", discount: 25, stock: 987654, storeAvailability: "both" };
@@ -134,15 +134,23 @@ assert.match(cardHtml, /-25%/);
 assert.match(cardHtml, /20,000 IQD[\s\S]*15,000 IQD/);
 assert.match(cardHtml, /Dress &amp; Coat/);
 assert.match(cardHtml, /class="product-store-location product-store-branches"/);
+assert.match(cardHtml, /product-store-branch-check[\s\S]*product-store-separator[\s\S]*product-store-branch-check/, "branch labels share one compact row");
 assert.match(cardHtml, /Shivan 1<\/span><span class="product-store-branch-check" role="img" aria-label="Available">✓<\/span>/);
 assert.match(cardHtml, /Shivan 2<\/span><span class="product-store-branch-check" role="img" aria-label="Available">✓<\/span>/);
 assert.doesNotMatch(cardHtml, /Store availability not specified|Shivan Shop 1 \+ Shivan Shop 2|M20 10c/);
 assert.doesNotMatch(cardHtml, /In stock/);
-assert.match(cardHtml, /store-product-size-chip[\s\S]*>S</);
+assert.doesNotMatch(cardHtml, /store-product-size-chip|Size:/, "sizes remain selectable in Product Details, not on compact cards");
+assert.match(cardHtml, /class="product-bottom"[\s\S]*class="colors store-product-color-row"[\s\S]*class="add-mini store-add-to-cart"/, "store cards align swatches and round cart buttons at the bottom");
+assert.match(cardHtml, /product-card-current-price/, "store cards use the purple current-price pill");
+assert.match(cardHtml, /product-countdown-badge/, "store cards keep the timed image countdown");
 assert.match(cardHtml, /background:#aabbcc/);
 assert.match(cardHtml, /quickAdd\(777\)/);
 assert.match(cardHtml, /toggleFavorite\(777\)/);
 assert.doesNotMatch(cardHtml, /987654/, "customer product cards never render exact inventory quantities");
+const unavailableProduct = { ...cardProduct, stock: 0, storeAvailability: "shop1" };
+assert.equal(cardContext.renderStoreProductCards([unavailableProduct]), true);
+assert.doesNotMatch(cardHtml, /product-store-location product-store-branches/, "unavailable products show no branch check");
+assert.match(cardHtml, /class="add-mini store-add-to-cart"[^>]*disabled/, "unavailable products keep the cart action disabled");
 assert.equal(cardContext.renderStoreProductCards([]), true);
 assert.match(cardHtml, /No products in this store yet/, "empty store collections have a dedicated empty state");
 

@@ -18,10 +18,11 @@ assert.match(html, /\.search-page\{[^}]*overflow-x:hidden/, "the Search view cli
 assert.match(html, /@media\(max-width:350px\)\{\.search-page-header/, "the Search controls have a compact layout for 320px iPhones");
 assert.match(html, /\.products\.shop-collection-products\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/, "Search reuses the three-column mobile product grid at 375px and 390px");
 assert.match(source("renderProducts"), /\$\{renderProductCardAvailability\(p\)\}[\s\S]*?<div class="product-bottom">/, "shared customer cards render only explicit available branch indicators");
-assert.match(source("renderProducts"), /\$\{renderProductCardStockStatus\(p\)\}/, "shared customer cards omit the in-stock label while retaining a status slot");
+assert.doesNotMatch(source("renderProducts"), /renderProductCardStockStatus|stock-line/, "shared cards omit stock text and any reserved stock row");
+assert.match(source("renderProducts"), /renderProductCardPricing\(p\)/, "shared cards use the compact current-price pill");
 const cardRenderer = source("renderProducts");
 assert.match(cardRenderer, /class="heart \$\{isFavorite\(p\.id\)\?/, "Search cards keep the shared Favorite control");
-assert.match(cardRenderer, /renderProductPricing\(p\)/, "Search cards use live IQD pricing");
+assert.match(cardRenderer, /renderProductCardPricing\(p\)/, "Search cards use live IQD pricing in the purple current-price pill");
 assert.match(cardRenderer, /product-discount-badge[\s\S]*?renderTimedDiscountBadge\(p\)/, "Search cards retain discount percentages and timed countdowns");
 assert.match(source("renderProducts"), /renderTimedDiscountBadge\(p\)[\s\S]*?productHasAvailableInventory\(p\)[\s\S]*?quickAdd\(\$\{p\.id\}\)/, "Search cards retain timed discounts, availability and add-to-cart controls");
 assert.match(source("openView"), /if\(view==="search"&&previousView!=="search"&&previousView!=="detail"\)shopSearchReturnView=previousView/, "Search remembers its originating route");

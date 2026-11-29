@@ -720,7 +720,7 @@ button{
 .product.has-discount .discount-price-layout{display:flex;width:100%;justify-content:flex-start;text-align:left;direction:ltr}
 .product.has-discount .discount-price-values{justify-content:flex-start}
 .product.has-discount .discounted-price{color:inherit}
-.product.has-discount .stock-line{text-align:left;direction:ltr}
+
 .discount-pill{display:inline-flex;align-items:center;justify-content:center;padding:3px 7px;border-radius:999px;background:#d83d50;color:#fff;font-size:10px;font-weight:900;line-height:1.1;white-space:nowrap}
 .cart-sale-prices{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px}
 .order-item-price{display:block;margin-top:3px;color:var(--shop-primary,#8966ff)}
@@ -1055,7 +1055,7 @@ button{
 .store-page-filter-panel[hidden]{display:none!important}
 .store-page-filter-option{display:flex;align-items:center;gap:8px;color:#e9e5f8;font-size:12px;cursor:pointer}
 .store-page-filter-option input{width:17px;height:17px;margin:0;accent-color:#8150f5}
-.products.store-page-products{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:10px;padding:0 1px 22px}
+.products.store-page-products{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:10px;padding:0 1px 22px}
 .store-page-products .product{min-width:0;border:1px solid rgba(153,127,235,.48);border-radius:19px;background:linear-gradient(155deg,#111427,#090c18 75%);box-shadow:0 7px 20px rgba(0,0,0,.24);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
 .store-page-products .product:active{transform:scale(.985)}
 .store-page-products .product-image-frame{width:100%;aspect-ratio:1/1;background:#101223}
@@ -1089,7 +1089,7 @@ button{
 .store-page-empty strong{font-size:15px}
 .store-page-empty p{max-width:30ch;margin:0;color:#aaa6c4;font-size:12px;line-height:1.5}
 @media(max-width:350px){.store-page-header{min-height:178px;padding-inline:12px}.store-page-back{width:40px;height:40px}.store-page-icon{width:53px;height:53px}.store-page-product-count{gap:6px;padding:7px 9px;font-size:11px}.store-page-view-toggle button{width:33px;height:32px}.store-page-category-filters{gap:6px}.store-page-category-filter{min-height:37px;padding-inline:12px;font-size:11px}.store-page-sort{gap:5px}.store-page-sort select{max-width:140px;padding-inline:7px}.store-page-filter-button{gap:5px;padding-inline:10px}.products.store-page-products{gap:7px}.store-page-products .product-info{padding:7px 7px 8px}.store-page-products .product-name{font-size:11px}.store-page-products .store-add-to-cart{min-height:36px;padding-inline:5px;font-size:10px}}
-@media(min-width:700px){.store-page-view{max-width:1100px;margin-inline:auto}.store-page-header{min-height:225px;margin-inline:-15px;padding-top:24px}.store-page-icon{width:65px;height:65px}.store-page-title{font-size:32px}.store-page-subtitle{font-size:14px}.store-page-toolbar,.store-page-controls,.store-page-filter-panel,.store-page-category-filters{max-width:1010px;margin-inline:auto}.products.store-page-products{gap:14px;padding-inline:18px}.store-page-products .product-info{padding:12px}.store-page-products .product-name{font-size:15px}.store-page-products .price{font-size:14px}.store-product-options{font-size:11px}.store-page-products .store-add-to-cart{min-height:44px;font-size:13px}}
+@media(min-width:700px){.store-page-view{max-width:1100px;margin-inline:auto}.store-page-header{min-height:225px;margin-inline:-15px;padding-top:24px}.store-page-icon{width:65px;height:65px}.store-page-title{font-size:32px}.store-page-subtitle{font-size:14px}.store-page-toolbar,.store-page-controls,.store-page-filter-panel,.store-page-category-filters{max-width:1010px;margin-inline:auto}.products.store-page-products{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding-inline:18px}.store-page-products .product-info{padding:12px}.store-page-products .product-name{font-size:15px}.store-page-products .price{font-size:14px}.store-product-options{font-size:11px}.store-page-products .store-add-to-cart{min-height:44px;font-size:13px}}
 @media(prefers-reduced-motion:reduce){.store-page-back,.store-page-category-filter,.store-page-products .product,.store-page-products .store-add-to-cart{transition:none!important}}
 .shop-collection-view .shop-collection-header{grid-template-columns:42px minmax(0,1fr) 42px;gap:8px;margin:0 14px 13px;direction:ltr}
 .shop-collection-brand{display:flex;min-width:0;align-items:center;justify-content:center;gap:7px;color:#fff;font-family:Georgia,"Times New Roman",serif;font-size:clamp(18px,5vw,23px);font-weight:700;letter-spacing:-.04em;white-space:nowrap}
@@ -2933,7 +2933,7 @@ iframe{
 .product-info{padding:7px 7px 8px;direction:rtl;text-align:left}
 .product-name{font-size:11px;line-height:1.35;text-align:left}
 .price{font-size:11px;margin-top:4px;text-align:left}
-.product .stock-line{display:block;min-height:12px;margin-top:3px;font-size:9px;line-height:1.3}
+
 .product-bottom{direction:ltr;margin-top:auto;padding-top:6px;gap:3px}
 .colors{gap:3px;min-width:0}
 .color-dot{width:11px;height:11px;flex:0 0 11px}
@@ -3606,6 +3606,28 @@ body.search-page-open #mainApp>.topbar,body.store-page-open #mainApp>.topbar{dis
 .product-info .product-store-location.product-store-branches{display:flex;flex-direction:column;align-items:flex-start;gap:1px;direction:ltr;text-align:left}
 .product-info .product-store-branches .product-store-branch{display:inline-flex;min-width:0;align-items:center;gap:4px;white-space:nowrap}
 .product-info .product-store-branches .product-store-branch-check{color:#2ed37b;font-size:12px;font-weight:900;line-height:1}
+.product{border:1px solid rgba(143,112,224,.48);border-radius:16px;background:linear-gradient(155deg,#0c1020,#070a14)}
+.product .product-image-frame{width:100%;aspect-ratio:1/1}
+.product .product-img{width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;background:#080a12}
+.product-image-frame>.product-countdown-badge{left:50%;right:auto;bottom:6px;transform:translateX(-50%);max-width:calc(100% - 12px);padding:3px 7px;font-size:8px}
+.product-info .price{display:flex;min-width:0;max-width:100%;margin-top:4px;direction:ltr;text-align:left;line-height:1.2}
+.product-card-prices{display:flex;min-width:0;max-width:100%;align-items:center;flex-wrap:wrap;gap:3px 5px;direction:ltr;line-height:1.1}
+.product-card-prices .original-price{font-size:clamp(7px,2vw,9px);white-space:nowrap}
+.product .price .product-card-current-price{display:inline-block;max-width:100%;overflow:hidden;padding:3px 6px;border-radius:999px;background:linear-gradient(125deg,#7044ed,#982fe7);color:#fff!important;font-size:clamp(8px,2.2vw,10px);font-weight:900;line-height:1.1;text-overflow:ellipsis;white-space:nowrap}
+.product-info .product-store-location.product-store-branches{display:flex;min-width:0;width:100%;max-width:100%;align-items:center;justify-content:flex-start;flex-direction:row;gap:3px;margin-top:4px;overflow:hidden;color:#f5f1ff;font-size:clamp(6px,1.8vw,8px);font-weight:700;line-height:1.15;direction:ltr;text-align:left;white-space:nowrap}
+.product-info .product-store-branches .product-store-branch{display:inline-flex;min-width:0;flex:0 1 auto;align-items:center;gap:2px;white-space:nowrap}
+.product-info .product-store-branches .product-store-branch>span{min-width:0;overflow-wrap:normal;white-space:nowrap}
+.product-info .product-store-branches .product-store-separator{flex:0 0 auto;color:#756b91;font-size:7px;font-weight:500}
+.product-info .product-store-branches .product-store-branch-check{display:inline-grid;width:10px;height:10px;flex:0 0 10px;place-items:center;border-radius:50%;background:#20c45e;color:#fff!important;font-size:7px;font-weight:900;line-height:1}
+.product-bottom .colors{min-width:0;flex-wrap:nowrap;align-content:center;overflow:hidden}
+.product-bottom .color-dot{width:10px;height:10px;flex:0 0 10px}
+.product-color-more{display:inline-flex;min-width:12px;height:12px;flex:0 0 auto;align-items:center;justify-content:center;padding:0 2px;border-radius:999px;background:rgba(64,48,104,.9);color:#f5f1ff;font-size:7px;font-weight:800;line-height:1;white-space:nowrap}
+.product .add-mini svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.product .add-mini:disabled{opacity:.46;cursor:not-allowed}
+.store-page-products .product-info{gap:0}
+.store-page-products .product-bottom .add-mini{width:30px;height:30px;min-height:30px;flex:0 0 30px;margin:0;padding:0;border:0;border-radius:50%;background:linear-gradient(135deg,#7145ed,#982fe7);color:#fff;box-shadow:0 4px 12px rgba(111,66,220,.27)}
+.store-page-products .product-bottom .add-mini svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.store-page-products .product-bottom .add-mini:disabled{opacity:.46;cursor:not-allowed}
 .search-empty{grid-column:1/-1;display:grid;justify-items:center;gap:8px;min-height:175px;margin:0 10px 16px;padding:23px 16px;border:1px solid rgba(143,121,211,.22);border-radius:20px;background:radial-gradient(ellipse at 50% 0,rgba(117,88,194,.14),transparent 70%),linear-gradient(145deg,#0e1323,#090c17);text-align:center}
 .search-empty-icon{display:grid;width:48px;height:48px;place-items:center;border:1px solid rgba(172,148,245,.3);border-radius:16px;background:rgba(112,83,184,.13);color:#c5b0ff}
 .search-empty-icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -9080,29 +9102,16 @@ function renderProducts(list, target="productsGrid", append=false, preserveOrder
         <div class="product-name" data-product-name-id="${p.id}" data-i18n-preserve>${escapeHtml(getProductName(p))}</div>
 
         <div class="price">
-          ${renderProductPricing(p)}
+          ${renderProductCardPricing(p)}
         </div>
-        ${renderProductCardStockStatus(p)}
 
         ${renderProductCardAvailability(p)}
 
         <div class="product-bottom">
 
-          <div class="colors">
-            ${p.colors.map(c=>`
-              <span
-                class="color-dot"
-                style="background:${escapeHtml(c)}">
-              </span>
-            `).join("")}
-          </div>
+          <div class="colors" aria-label="${escapeHtml(customerUiText("Available colors","ڕەنگێن هەین","الألوان المتاحة"))}">${renderProductCardColors(p.colors)}</div>
 
-          <button
-            class="add-mini"
-            ${!productHasAvailableInventory(p)?"disabled":""}
-            onclick="event.stopPropagation();quickAdd(${p.id})">
-            🛒
-          </button>
+          <button type="button" class="add-mini" aria-label="${escapeHtml(customerUiText("Add to cart","زیاد بکە بۆ سەبەت","أضيفي إلى السلة"))}" ${!productHasAvailableInventory(p)?"disabled":""} onclick="event.stopPropagation();quickAdd(${p.id})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/></svg></button>
 
         </div>
 
@@ -9910,7 +9919,7 @@ function storePageSortProducts(list,mode=storePageSortMode){const rows=Array.isA
 function renderStoreProductCards(list){
  const grid=document.getElementById("storePageProductsGrid");if(!grid)return false;const rows=Array.isArray(list)?list:[];
  if(!rows.length){const title=customerUiText("No products in this store yet","هێشتا بەرهەم ل ڤێ فرۆگەهێ نینن","لا توجد منتجات في هذا المتجر بعد"),hint=customerUiText("Products assigned to this store will appear here.","بەرهەمێن تەرخانکری بۆ ڤێ فرۆگەهێ ل ڤێرە دێ دیار بن.","ستظهر هنا المنتجات المعيّنة لهذا المتجر.");grid.innerHTML=`<section class="store-page-empty" role="status"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 17h32l-3 25H11L8 17Z"/><path d="M16 17a8 8 0 0 1 16 0"/><path d="m19 29 10 0M24 24v10"/></svg><strong>${escapeHtml(title)}</strong><p>${escapeHtml(hint)}</p></section>`;return true;}
- grid.innerHTML=rows.map(p=>{const id=Number(p.id);if(!Number.isSafeInteger(id))return "";const n=getProductName(p),d=productDiscountPercent(p),fav=isFavorite(p.id),avail=productHasAvailableInventory(p),sizes=searchProductSizes(p),colors=searchProductColors(p),visibleSizes=sizes.slice(0,5),visibleColors=colors.slice(0,5),sizeMore=Math.max(0,sizes.length-visibleSizes.length),colorMore=Math.max(0,colors.length-visibleColors.length),favText=customerUiText(fav?"Remove from Favorites":"Add to Favorites",fav?"ژ دڵخوازان دەربێخە":"بە دڵخوازان زیاد بکە",fav?"إزالة من المفضلة":"أضف إلى المفضلة"),cartText=customerUiText("Add to cart","زیاد بکە بۆ سەبەت","أضيفي إلى السلة"),sizeText=customerUiText("Size:","قیاس:","المقاس:"),unspecified=customerUiText("Not specified","نەهاتییە دیارکرن","غير محدد"),colorMarkup=visibleColors.map(c=>{const raw=String(c?.value||""),safe=/^(?:#[0-9a-f]{3,8}|[a-z]{3,24})$/i.test(raw)?raw:"transparent";return `<span class="color-dot" style="background:${escapeHtml(safe)}" title="${escapeHtml(c?.label||raw)}" aria-label="${escapeHtml(c?.label||raw)}"></span>`;}).join("");return `<article class="product store-product-card${d?" has-discount":""}" data-store-product-id="${escapeHtml(p.id)}" onclick="openProduct(${id})"><button type="button" class="heart${fav?" liked":""}" aria-label="${escapeHtml(favText)}" aria-pressed="${fav}" title="${escapeHtml(favText)}" onclick="event.stopPropagation();toggleFavorite(${id})">${fav?"♥":"♡"}</button><div class="product-image-frame">${d?`<span class="product-discount-badge" aria-label="${d} percent off">-${d}%</span>`:""}${renderTimedDiscountBadge(p)}<img class="product-img" data-i18n-preserve src="${escapeHtml(safeImageUrl(p.image))}" alt="${escapeHtml(n)}" data-product-name-id="${escapeHtml(p.id)}" loading="lazy"></div><div class="product-info"><div class="product-name" data-product-name-id="${escapeHtml(p.id)}" data-i18n-preserve>${escapeHtml(n)}</div><div class="price">${renderProductPricing(p)}</div>${renderProductCardAvailability(p)}<div class="store-product-options"><div class="store-product-size-row"><span class="store-product-size-label">${escapeHtml(sizeText)}</span><span class="store-product-size-values">${visibleSizes.map(s=>`<span class="store-product-size-chip">${escapeHtml(s)}</span>`).join("")||`<span class="store-product-size-chip">${escapeHtml(unspecified)}</span>`}${sizeMore?`<span class="store-product-size-chip">+${sizeMore}</span>`:""}</span></div><div class="store-product-color-row" aria-label="${escapeHtml(customerUiText("Available colors","ڕەنگێن هەین","الألوان المتاحة"))}">${colorMarkup}${colorMore?`<span class="store-product-color-more">+${colorMore}</span>`:""}</div></div><button type="button" class="store-add-to-cart" ${avail?"":"disabled"} onclick="event.stopPropagation();quickAdd(${id})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/></svg><span>${escapeHtml(cartText)}</span></button></div></article>`;}).join("");refreshDiscountCountdownBadges();return true;
+ grid.innerHTML=rows.map(p=>{const id=Number(p.id);if(!Number.isSafeInteger(id))return "";const n=getProductName(p),d=productDiscountPercent(p),fav=isFavorite(p.id),avail=productHasAvailableInventory(p),colors=searchProductColors(p),visibleColors=colors.slice(0,3),colorMore=Math.max(0,colors.length-visibleColors.length),favText=customerUiText(fav?"Remove from Favorites":"Add to Favorites",fav?"ژ دڵخوازان دەربێخە":"بە دڵخوازان زیاد بکە",fav?"إزالة من المفضلة":"أضف إلى المفضلة"),cartText=customerUiText("Add to cart","زیاد بکە بۆ سەبەت","أضيفي إلى السلة"),colorMarkup=visibleColors.map(c=>{const raw=String(c?.value||""),safe=/^(?:#[0-9a-f]{3,8}|[a-z]{3,24})$/i.test(raw)?raw:"transparent";return `<span class="color-dot" style="background:${escapeHtml(safe)}" title="${escapeHtml(c?.label||raw)}" aria-label="${escapeHtml(c?.label||raw)}"></span>`;}).join("");return `<article class="product store-product-card${d?" has-discount":""}" data-store-product-id="${escapeHtml(p.id)}" onclick="openProduct(${id})"><button type="button" class="heart${fav?" liked":""}" aria-label="${escapeHtml(favText)}" aria-pressed="${fav}" title="${escapeHtml(favText)}" onclick="event.stopPropagation();toggleFavorite(${id})">${fav?"♥":"♡"}</button><div class="product-image-frame">${d?`<span class="product-discount-badge" aria-label="${d} percent off">-${d}%</span>`:""}${renderTimedDiscountBadge(p)}<img class="product-img" data-i18n-preserve src="${escapeHtml(safeImageUrl(p.image))}" alt="${escapeHtml(n)}" data-product-name-id="${escapeHtml(p.id)}" loading="lazy"></div><div class="product-info"><div class="product-name" data-product-name-id="${escapeHtml(p.id)}" data-i18n-preserve>${escapeHtml(n)}</div><div class="price">${renderProductCardPricing(p)}</div>${renderProductCardAvailability(p)}<div class="product-bottom"><div class="colors store-product-color-row" aria-label="${escapeHtml(customerUiText("Available colors","ڕەنگێن هەین","الألوان المتاحة"))}">${colorMarkup}${colorMore?'<span class="product-color-more">+'+colorMore+'</span>':""}</div><button type="button" class="add-mini store-add-to-cart" aria-label="${escapeHtml(cartText)}" title="${escapeHtml(cartText)}" ${avail?"":"disabled"} onclick="event.stopPropagation();quickAdd(${id})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/></svg></button></div></div></article>`;}).join("");refreshDiscountCountdownBadges();return true;
 }
 function renderStorePage(){if(!["shop1","shop2"].includes(storePageStore))return false;const t=storePageStore==="shop1"?"Shivan Shop 1":"Shivan Shop 2",title=document.getElementById("storePageTitle"),subtitle=document.getElementById("storePageSubtitle");if(title)title.textContent=t;if(subtitle)subtitle.textContent=customerUiText("Premium Fashion Collection","کۆمبەستەکا جلوبەرگێن تایبەت","مجموعة أزياء مميزة");const cats=typeof getAllCategories==="function"?getAllCategories({visibleOnly:true}):[],host=document.getElementById("storePageCategoryFilters");if(storePageCategory&&!cats.includes(storePageCategory))storePageCategory="";if(host){const all=customerUiText("All","هەمی","الكل");host.innerHTML=["",...cats].map(c=>`<button type="button" class="store-page-category-filter" data-store-category="${escapeHtml(c)}" aria-pressed="${storePageCategory===c}" onclick="setStorePageCategory(this.dataset.storeCategory)">${escapeHtml(c?categoryLabel(c):all)}</button>`).join("");}const sort=document.getElementById("storePageSortControl");if(sort){const opts=[["newest","Sort: Newest","ڕیز: نووترین","الترتيب: الأحدث"],["price-low","Price: Low to High","بها: ژ کێم بۆ زێدە","السعر: من الأقل للأعلى"],["price-high","Price: High to Low","بها: ژ زێدە بۆ کێم","السعر: من الأعلى للأقل"],["name","Name: A to Z","ناڤ: A بۆ Z","الاسم: أ إلى ي"]];sort.innerHTML=opts.map(x=>`<option value="${x[0]}">${escapeHtml(customerUiText(x[1],x[2],x[3]))}</option>`).join("");sort.value=storePageSortMode;if(sort.value!==storePageSortMode){storePageSortMode="newest";sort.value="newest";}}const labels=[["storePageFilterLabel","Filter","فلتەر","تصفية"],["storePageDiscountFilterLabel","Discounted products","بەرهەمێن داشکاندی","المنتجات المخفضة"],["storePageAvailableFilterLabel","Available products","بەرهەمێن بەردەست","المنتجات المتاحة"]];for(const [id,en,ku,ar] of labels){const e=document.getElementById(id);if(e)e.textContent=customerUiText(en,ku,ar);}const dc=document.getElementById("storePageDiscountedOnly"),ac=document.getElementById("storePageAvailableOnly"),panel=document.getElementById("storePageFilterPanel"),fb=document.getElementById("storePageFilterButton"),grid=document.getElementById("storePageProductsGrid"),gb=document.getElementById("storePageGridButton"),lb=document.getElementById("storePageListButton");if(dc)dc.checked=storePageDiscountedOnly;if(ac)ac.checked=storePageAvailableOnly;if(panel)panel.hidden=!storePageFiltersOpen;if(fb)fb.setAttribute("aria-expanded",String(storePageFiltersOpen));if(grid)grid.classList.toggle("is-list",storePageViewMode==="list");if(gb)gb.setAttribute("aria-pressed",String(storePageViewMode==="grid"));if(lb)lb.setAttribute("aria-pressed",String(storePageViewMode==="list"));const filtered=filterStorePageProducts(products,storePageStore,{category:storePageCategory,discountedOnly:storePageDiscountedOnly,availableOnly:storePageAvailableOnly}),sorted=storePageSortProducts(filtered,storePageSortMode),count=document.getElementById("storePageProductCount");if(count){const c=count.querySelector("span");if(c)c.textContent=String(sorted.length.toLocaleString())+" "+customerUiText(sorted.length===1?"Product":"Products",sorted.length===1?"بەرهەم":"بەرهەم","منتج");}renderStoreProductCards(sorted);scheduleStorePageDiscountRefresh();return sorted.length;}
 function scheduleStorePageDiscountRefresh(){if(storePageDiscountExpiryTimer){window.clearTimeout(storePageDiscountExpiryTimer);storePageDiscountExpiryTimer=0;}if(typeof window==="undefined"||typeof window.setTimeout!=="function")return false;const now=Date.now(),items=filterStorePageProducts(products,storePageStore),next=items.flatMap(p=>[p?.discountTimerEnabled===true?Date.parse(String(p.discountEndsAt||"")):NaN,p?.discountStartsAt||p?.discount_starts_at?Date.parse(String(p.discountStartsAt||p.discount_starts_at)):NaN]).filter(x=>Number.isFinite(x)&&x>now).sort((a,b)=>a-b)[0];if(!next)return false;storePageDiscountExpiryTimer=window.setTimeout(()=>{storePageDiscountExpiryTimer=0;if(getActiveShopView()==="store")renderStorePage();},Math.max(25,Math.min(2147480000,next-now+20)));return true;}
@@ -10457,6 +10466,25 @@ function renderProductPricing(product,options={}){
   return pricing?renderPriceBreakdown(pricing.originalPrice,pricing.finalPrice,pricing.discountPercent,options):formatPrice(Math.max(0,Number(product?.price)||0));
 }
 
+function renderProductCardPricing(product){
+  const pricing=getProductPricing(product);
+  const finalPrice=pricing?pricing.finalPrice:Math.max(0,Number(product?.price)||0);
+  const original=pricing?.discountPercent?'<del class="original-price">'+formatPrice(pricing.originalPrice)+'</del>':"";
+  return '<span class="product-card-prices">'+original+'<strong class="discounted-price product-card-current-price">'+formatPrice(finalPrice)+'</strong></span>';
+}
+
+function renderProductCardColors(colors){
+  const items=Array.isArray(colors)?colors:[];
+  const visibleItems=items.slice(0,3);
+  const visible=visibleItems.map(item=>{
+    const raw=String(typeof item==="string"?item:(item?.value||""));
+    const safe=/^(?:#[0-9a-f]{3,8}|[a-z]{3,24})$/i.test(raw)?raw:"transparent";
+    const label=String(typeof item==="string"?item:(item?.label||raw));
+    return '<span class="color-dot" style="background:'+escapeHtml(safe)+'" title="'+escapeHtml(label)+'" aria-label="'+escapeHtml(label)+'"></span>';
+  }).join("");
+  const more=items.length>visibleItems.length?'<span class="product-color-more">+'+(items.length-visibleItems.length)+'</span>':"";
+  return visible+more;
+}
 function cartItemPricing(item){
   const product=products.find(entry=>String(entry.id)===String(item?.productId));
   const currentPricing=product?getProductPricing(product):null;
@@ -10587,10 +10615,6 @@ function productStoreAvailabilityLabel(product){
   if(value==="both")return "Shivan Shop 1 + Shivan Shop 2";
   return customerUiText("Store availability not specified","بەردەستبوونا فرۆگەه دیار نەکراوە","توفر المتجر غير محدد");
 }
-function renderProductCardStockStatus(product){
-  if(productHasAvailableInventory(product))return '<div class="stock-line" aria-hidden="true"></div>';
-  return '<div class="stock-line out-of-stock" role="status">'+escapeHtml(translateText("بەردەست نەماوە"))+'</div>';
-}
 function renderProductCardAvailability(product){
   if(!productHasAvailableInventory(product))return "";
   const assignment=String(product?.storeAvailability||"");
@@ -10598,7 +10622,7 @@ function renderProductCardAvailability(product){
   if(!branches.length)return "";
   const groupLabel=customerUiText("Available store branches","فرۆگەهێن بەردەست","فروع المتجر المتاحة");
   const availableLabel=customerUiText("Available","بەردەست","متوفر");
-  const rows=branches.map(name=>'<span class="product-store-branch"><span>'+name+'</span><span class="product-store-branch-check" role="img" aria-label="'+escapeHtml(availableLabel)+'">✓</span></span>').join("");
+  const rows=branches.map((name,index)=>(index?'<span class="product-store-separator" aria-hidden="true">|</span>':"")+'<span class="product-store-branch"><span>'+escapeHtml(name)+'</span><span class="product-store-branch-check" role="img" aria-label="'+escapeHtml(availableLabel)+'">✓</span></span>').join("");
   return '<div class="product-store-location product-store-branches" role="group" aria-label="'+escapeHtml(groupLabel)+'">'+rows+'</div>';
 }
 function searchProductStoreLocationLabel(product){

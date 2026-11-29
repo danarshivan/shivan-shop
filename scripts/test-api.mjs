@@ -101,7 +101,7 @@ assert.match(confirmCloudShopWritesSource, /persistOwnerShopDelete\(key,requestI
 assert.match(cloudRequestSource, /AbortController/, "owner cloud requests need a timeout so the UI cannot wait forever");
 assert.match(resetPasswordSource, /if\(cloudMode\)[\s\S]*?cloud passwords can only be changed after signing in/i, "the hosted forgot-password flow must not bypass account verification");
 assert.match(htmlSource, /function productHasAvailableInventory\(product\)/, "customer product cards should render availability without exposing inventory quantities");
-assert.match(htmlSource, /function renderProductCardStockStatus\(product\)[\s\S]*?productHasAvailableInventory\(product\)[\s\S]*?aria-hidden="true"[\s\S]*?out-of-stock/, "customer cards hide the in-stock label but retain an out-of-stock status");
+assert.doesNotMatch(htmlSource, /renderProductCardStockStatus/, "customer cards no longer render a stock label or reserve a status row");
 assert.match(htmlSource, /function renderProductCardAvailability\(product\)[\s\S]*?productHasAvailableInventory\(product\)[\s\S]*?const assignment=String\(product\?\.storeAvailability/, "customer branch checks require available inventory and an explicit assignment");
 assert.match(htmlSource, /detailStock"\)\.textContent=translateText\(variantStock\(currentProduct,selectedColor,selectedSize\)>0\?"بەردەست:"/, "Product Details shows availability without an exact stock count");
 assert.doesNotMatch(htmlSource, /بەردەست: \$\{Math\.max\(0,Number\(p\.stock\)\|\|0\)\}/, "customer product cards must not print exact stock quantities");
