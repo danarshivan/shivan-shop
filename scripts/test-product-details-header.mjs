@@ -14,13 +14,17 @@ const detailEnd = html.indexOf("<!-- BOTTOM NAV -->", detailStart);
 assert.ok(detailStart >= 0 && detailEnd > detailStart, "Product Details markup exists");
 const detailMarkup = html.slice(detailStart, detailEnd);
 const toolbarStart = detailMarkup.indexOf('<div class="detail-toolbar">');
-const toolbarEnd = detailMarkup.indexOf("</div>", toolbarStart);
+const toolbarEnd = detailMarkup.indexOf('<div class="detail-main">', toolbarStart);
 const toolbar = detailMarkup.slice(toolbarStart, toolbarEnd);
 assert.match(toolbar, /<button class="back"[^>]*onclick="goBack\(\)"/, "Back remains functional");
 assert.match(toolbar, /class="home-shop-wordmark detail-toolbar-wordmark"[^>]*><span>Shivan<\/span><span class="home-shop-wordmark-shop">Shop<\/span>/, "Product Details reuses the existing Shivan Shop wordmark and underline class");
 assert.ok(toolbar.indexOf('class="back"') < toolbar.indexOf("detail-toolbar-wordmark"), "Back appears on the left before the right-side wordmark");
 assert.doesNotMatch(detailMarkup, /languageSelect|language-switcher/, "Product Details contains no visible language selector");
 assert.match(detailMarkup, /id="detailFavoriteButton"/, "the product image favorite control remains present");
+assert.match(toolbar, /id="detailShareButton"/, "the header share action is available");
+assert.match(toolbar, /id="detailFavoriteButton"/, "the favorite action stays in the header");
+assert.equal((detailMarkup.match(/id="detailFavoriteButton"/g) || []).length, 1, "the favorite action is not duplicated in the gallery");
+assert.match(html, /\.detail-gallery-thumbnails\{[^}]*overflow-x:auto/, "thumbnails scroll horizontally without widening the page");
 assert.ok(detailMarkup.indexOf('class="detail-toolbar"') < detailMarkup.indexOf('id="detailGallery"'), "the product image follows the compact header directly");
 
 const homeHeaderStart = html.indexOf('<div class="home-shop-header"');

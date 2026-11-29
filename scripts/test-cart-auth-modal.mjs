@@ -9,7 +9,7 @@ const source = name => {
   return body;
 };
 
-assert.match(html, /class="detail-buy" onclick="addDetailToCart\(\)"/, "the existing product detail button must remain wired to the shared cart handler");
+assert.match(html, /class="detail-buy"[^>]*onclick="addDetailToCart\(\)"/, "the product detail button remains wired to the shared cart handler despite its icon wrapper");
 assert.match(html, /#authPage\.auth\.is-shop-auth-modal\{[^}]*position:fixed;inset:0;[^}]*backdrop-filter:blur\(9px\)/, "guest auth must remain a backdrop modal over the product page");
 assert.match(html, /#authPage\.is-shop-auth-modal \.auth-card\{[^}]*width:min\(100%,460px\)/, "the auth panel must remain compact instead of becoming a full-screen login page");
 assert.match(source("requireAuthentication"), /intent\?\.type==="product"[\s\S]*?openGuestAuthenticationModal\(intent\)/, "product purchase authentication must open the existing modal");

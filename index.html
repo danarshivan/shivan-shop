@@ -3822,6 +3822,88 @@ html[dir="rtl"] .app :is(.home-shop-header,.detail-toolbar,.search-page-header,.
 .owner-pos-compact .owner-pos-square-frame:after{top:0;right:0}
 .owner-pos-compact .owner-pos-square-frame i:before{bottom:0;left:0}
 .owner-pos-compact .owner-pos-square-frame i:after{right:0;bottom:0}
+/* Product Details premium gallery and purchase layout */
+html.detail-view-open .language-switcher{display:none!important}
+.app.detail-mode #detailView .detail{box-sizing:border-box;width:min(100%,1100px);min-height:100dvh;margin:0 auto;padding:0 0 calc(28px + env(safe-area-inset-bottom,0px));gap:0;background:transparent}
+.app.detail-mode #detailView .detail-toolbar{position:sticky;top:0;left:auto;right:auto;z-index:3200;display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:8px;box-sizing:border-box;width:100%;min-width:0;margin:0;padding:max(8px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid rgba(148,121,224,.22);background:rgba(5,6,16,.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.app.detail-mode #detailView .detail-toolbar .back{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;margin:0;padding:0;border:1px solid rgba(155,130,223,.43);border-radius:14px;background:#111020;color:#fff}
+.app.detail-mode #detailView .detail-toolbar .detail-toolbar-wordmark{justify-self:center;min-width:0;max-width:100%;padding:0 2px 2px;overflow:visible;text-align:center;font-size:clamp(16px,4.7vw,20px);letter-spacing:-.35px;line-height:1.15}
+.detail-toolbar-actions{display:flex;align-items:center;gap:7px}
+.detail-toolbar-actions .detail-toolbar-action,.app.detail-mode #detailView .detail-toolbar-actions .detail-favorite{position:static;display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;margin:0;padding:0;border:1px solid rgba(155,130,223,.43);border-radius:13px;background:#111020;color:#d5b7ff;font-size:22px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.22);backdrop-filter:none;cursor:pointer;touch-action:manipulation;transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.detail-toolbar-actions .detail-toolbar-action svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.detail-toolbar-actions .detail-toolbar-action:active,.detail-toolbar-actions .detail-favorite:active{transform:scale(.94)}
+.detail-toolbar-actions .detail-favorite.liked{border-color:#a978ff;background:linear-gradient(145deg,#6833ca,#432181);color:#f3d6ff;box-shadow:0 0 0 2px rgba(153,103,255,.16)}
+.detail-toolbar-actions button:focus-visible,.detail-gallery-thumbnails button:focus-visible{outline:2px solid #bf9dff;outline-offset:2px}
+.app.detail-mode #detailView .detail-main{display:flex;flex-direction:column;align-items:stretch;gap:0;width:100%;min-width:0;overflow:visible;direction:ltr}
+.detail-gallery-column{display:grid;gap:10px;min-width:0;padding:12px 16px 0}
+.app.detail-mode #detailView .detail-gallery{position:relative;width:100%;height:clamp(235px,31vh,300px);height:clamp(235px,31svh,300px);aspect-ratio:auto;min-width:0;margin:0;overflow:hidden;border:1px solid rgba(157,130,232,.38);border-radius:23px;background:#0b0c18;box-shadow:0 10px 28px rgba(0,0,0,.25)}
+.app.detail-mode #detailView .detail-gallery-track{border-radius:inherit;scroll-snap-type:x mandatory}
+.app.detail-mode #detailView .detail-gallery-slide{overflow:hidden;border-radius:inherit}
+.app.detail-mode #detailView .detail-gallery .detail-image{object-fit:cover;border-radius:inherit}
+.app.detail-mode #detailView .detail-gallery-dots{display:none!important}
+.detail-gallery-counter{position:absolute;right:12px;bottom:12px;z-index:4;min-width:48px;padding:6px 10px;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:rgba(7,8,16,.74);color:#fff;text-align:center;font-size:12px;font-weight:800;line-height:1.1;backdrop-filter:blur(10px)}
+.detail-gallery-thumbnails{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(48px,1fr);gap:8px;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:3px 2px 5px;direction:ltr;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scroll-behavior:smooth}
+.detail-gallery-thumbnails::-webkit-scrollbar{display:none}
+.detail-gallery-thumbnails[hidden]{display:none!important}
+.detail-gallery-thumbnail{display:block;min-width:0;aspect-ratio:1/1;overflow:hidden;padding:0;border:1px solid rgba(148,121,224,.42);border-radius:13px;background:#0c0d1a;cursor:pointer;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.detail-gallery-thumbnail.active{border:2px solid #9e68ff;box-shadow:0 0 0 2px rgba(151,99,255,.2),0 0 16px rgba(124,72,226,.25)}
+.detail-gallery-thumbnail:active{transform:scale(.97)}
+.detail-gallery-thumbnail img{display:block;width:100%;height:100%;object-fit:cover}
+.app.detail-mode #detailView .detail-side{display:flex;flex-direction:column;gap:18px;min-width:0;padding:14px 20px 10px;background:transparent;direction:inherit}
+.app.detail-mode #detailView .detail-summary{display:grid;gap:4px;min-width:0}
+.app.detail-mode #detailView .detail-summary .shop-eyebrow{display:none}
+.app.detail-mode #detailView .detail-title{margin:0;color:#fff!important;font-family:inherit!important;font-size:clamp(23px,6.2vw,29px);font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+.app.detail-mode #detailView .detail-price{margin:0;color:#bd82ff!important;font-size:clamp(20px,5.6vw,25px);font-weight:850;line-height:1.35}
+.app.detail-mode #detailView .detail-price .discounted-price{color:#bd82ff!important}
+.app.detail-mode #detailView .detail-price .original-price,.app.detail-mode #detailView .detail-price del,.app.detail-mode #detailView .detail-price s{color:#aeb0c2!important;font-size:14px;font-weight:500}
+.app.detail-mode #detailView .detail-price .discount-pill{border:0!important;border-radius:999px;background:linear-gradient(120deg,#8c56ed,#6332c8)!important;color:#fff!important}
+#detailStoreAvailability{display:grid;gap:9px;margin:2px 0 0;min-width:0;color:#e8e3f5}
+.detail-store-heading{display:flex;align-items:center;gap:7px;color:#d8c7ff;font-size:12px;font-weight:800;letter-spacing:.01em}
+.detail-store-heading svg{width:17px;height:17px;flex:0 0 17px;fill:none;stroke:#b690ff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.detail-store-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;min-width:0}
+.detail-store-card{display:grid;gap:8px;min-width:0;padding:11px 10px;border:1px solid rgba(155,130,223,.43);border-radius:17px;background:linear-gradient(145deg,rgba(20,18,37,.96),rgba(11,12,24,.98));box-shadow:inset 0 1px rgba(255,255,255,.025)}
+.detail-store-card-head{display:flex;align-items:center;gap:7px;min-width:0;color:#fff}
+.detail-store-card-head>svg{width:20px;height:20px;flex:0 0 20px;fill:none;stroke:#b690ff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.detail-store-card-head strong{min-width:0;overflow:hidden;font-size:clamp(10px,3.1vw,13px);font-weight:750;text-overflow:ellipsis;white-space:nowrap}
+.detail-store-chevron{margin-inline-start:auto;color:#c3a4ff;font-size:23px;line-height:.8}
+.detail-store-card-status{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px;font-weight:700;line-height:1.2}
+.detail-store-state-icon{display:grid;width:19px;height:19px;flex:0 0 19px;place-items:center;border-radius:50%;font-size:13px;font-weight:900;line-height:1}
+.detail-store-card-status.is-available{color:#42e481}
+.detail-store-card-status.is-available .detail-store-state-icon{background:#28d66e;color:#07100a}
+.detail-store-card-status.is-unavailable{color:#ff8b9a}
+.detail-store-card-status.is-unavailable .detail-store-state-icon{background:rgba(209,64,88,.2);color:#ff9cab}
+.detail-store-card-status.is-unassigned{color:#a8a8ba}
+.detail-store-card-status.is-unassigned .detail-store-state-icon{border:1px solid #66647a;color:#aaa8b9;font-size:12px}
+.app.detail-mode #detailView .detail-options{display:flex;flex-direction:column;gap:15px;min-width:0}
+.app.detail-mode #detailView .detail-box{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent}
+.app.detail-mode #detailView .detail-box h3{flex:0 0 auto;margin:0;color:#fff;font-size:14px;font-weight:700}
+.app.detail-mode #detailView .detail-options .options{display:flex;flex-wrap:wrap;align-items:center;gap:9px;min-width:0;max-height:none;overflow:visible}
+.app.detail-mode #detailView .detail-options .option{display:inline-flex;align-items:center;justify-content:center;min-width:48px;min-height:40px;padding:0 14px;border:1px solid rgba(156,129,226,.55)!important;border-radius:13px;background:rgba(18,16,34,.8)!important;color:#fff!important;font-size:13px;line-height:1;white-space:nowrap}
+.app.detail-mode #detailView .detail-options .option.active{border-color:#bc94ff!important;background:linear-gradient(140deg,#8b55ec,#5d35c4)!important;box-shadow:0 0 0 2px rgba(153,103,255,.2)!important;color:#fff!important}
+.app.detail-mode #detailView .detail-options .option:disabled{opacity:.42;cursor:not-allowed}
+.app.detail-mode #detailView .detail-options .detail-color-option{display:inline-flex;width:40px;height:40px;min-width:40px;min-height:40px;flex:0 0 40px;align-items:center;justify-content:center;padding:3px;border:1px solid rgba(156,129,226,.55)!important;border-radius:50%;background:transparent!important}
+.app.detail-mode #detailView .detail-options .detail-color-option.active{border:2px solid #d8c1ff!important;box-shadow:0 0 0 2px rgba(153,103,255,.2)!important}
+.app.detail-mode #detailView .detail-color-swatch{display:block;width:28px;height:28px;flex:0 0 28px;border:1px solid rgba(255,255,255,.68);border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.app.detail-mode #detailView .detail-actions-row{display:flex;flex-direction:column;align-items:stretch;gap:14px;width:100%;min-width:0;padding:2px 20px 16px;box-sizing:border-box}
+.app.detail-mode #detailView .detail-actions-row .detail-quantity{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:8px;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent}
+.app.detail-mode #detailView .detail-actions-row .detail-quantity h3{margin:0;color:#fff;font-size:14px;font-weight:700}
+.app.detail-mode #detailView .detail-actions-row .qty{display:flex;align-items:center;justify-content:space-between;gap:12px;width:min(180px,100%);min-height:42px;padding:3px 8px;border:1px solid rgba(156,129,226,.55);border-radius:999px;background:#111020;color:#fff}
+.app.detail-mode #detailView .detail-actions-row .qty button{display:grid;width:34px;height:34px;flex:0 0 34px;place-items:center;margin:0;padding:0;border:0;border-radius:50%;background:transparent;color:#fff;font-size:23px;line-height:1;touch-action:manipulation}
+.app.detail-mode #detailView .detail-actions-row .qty span{flex:1;text-align:center;color:#fff;font-size:17px;font-variant-numeric:tabular-nums}
+.app.detail-mode #detailView .detail-actions-row .detail-buy{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-width:0;min-height:58px;padding:10px 16px;border:1px solid rgba(206,171,255,.78)!important;border-radius:999px;background:linear-gradient(115deg,#7b36dc,#642dcc 55%,#842ee2)!important;box-shadow:0 8px 24px rgba(101,49,194,.31),inset 0 1px rgba(255,255,255,.18)!important;color:#fff!important;font-size:16px;font-weight:800;white-space:nowrap}
+.app.detail-mode #detailView .detail-actions-row .detail-buy svg{width:22px;height:22px;flex:0 0 22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app.detail-mode #detailView .detail-actions-row .detail-buy:disabled{opacity:.48;box-shadow:none!important;cursor:not-allowed}
+.app.detail-mode #detailView .detail-content-section{margin:8px 16px 0;padding:15px 16px;border:1px solid rgba(148,121,224,.27);border-radius:17px;background:linear-gradient(150deg,rgba(18,17,33,.65),rgba(8,10,20,.82))}
+.app.detail-mode #detailView .detail-content-section h2{margin:0 0 8px;color:#fff;font-size:17px}
+.app.detail-mode #detailView .detail-description{color:#c5c4d2;font-size:13px;line-height:1.6}
+.app.detail-mode #detailView .detail-review-summary,.app.detail-mode #detailView .detail-review-empty{color:#c5c4d2}
+.app.detail-mode #detailView .detail-review-average{color:#fff}
+.app.detail-mode #detailView .detail-review-list{gap:9px;margin-top:10px}
+.app.detail-mode #detailView .detail-review-card{padding:10px 0 0;border-color:rgba(148,121,224,.2);color:#fff}
+.app.detail-mode #detailView .detail-review-card p{color:#c5c4d2;font-size:12px}
+@media(max-width:360px){.app.detail-mode #detailView .detail-toolbar{grid-template-columns:36px minmax(0,1fr) auto;gap:5px;padding-right:max(9px,env(safe-area-inset-right,0px));padding-left:max(9px,env(safe-area-inset-left,0px))}.app.detail-mode #detailView .detail-toolbar .back{width:36px;height:36px;flex-basis:36px}.detail-toolbar-actions{gap:5px}.detail-toolbar-actions .detail-toolbar-action,.app.detail-mode #detailView .detail-toolbar-actions .detail-favorite{width:34px;height:34px;flex-basis:34px}.app.detail-mode #detailView .detail-toolbar .detail-toolbar-wordmark{font-size:15px}.detail-gallery-column{padding-right:11px;padding-left:11px}.app.detail-mode #detailView .detail-gallery{height:clamp(220px,30vh,260px);height:clamp(220px,30svh,260px);border-radius:19px}.detail-gallery-thumbnails{gap:6px}.detail-store-grid{gap:7px}.detail-store-card{padding:9px 7px}.detail-store-card-head{gap:5px}.detail-store-card-head>svg{width:18px;height:18px;flex-basis:18px}.detail-store-card-status{font-size:10px}.app.detail-mode #detailView .detail-side{padding-right:15px;padding-left:15px}.app.detail-mode #detailView .detail-actions-row{padding-right:15px;padding-left:15px}}
+@media(min-width:700px){.app.detail-mode #detailView .detail{padding:8px 28px calc(36px + env(safe-area-inset-bottom,0px));gap:16px}.app.detail-mode #detailView .detail-toolbar{border:1px solid rgba(148,121,224,.23);border-radius:18px}.app.detail-mode #detailView .detail-main{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr);align-items:start;gap:24px}.detail-gallery-column{padding:0}.app.detail-mode #detailView .detail-gallery{height:min(62dvh,690px);min-height:470px;border-radius:23px}.app.detail-mode #detailView .detail-side{gap:22px;padding:23px;border:1px solid rgba(148,121,224,.28);border-radius:21px;background:linear-gradient(145deg,#0c0b18,#080a14)}.app.detail-mode #detailView .detail-title{font-size:32px}.app.detail-mode #detailView .detail-price{font-size:26px}.app.detail-mode #detailView .detail-actions-row{padding-inline:0}.app.detail-mode #detailView .detail-content-section{margin-inline:0;padding-inline:22px}}
+@media(prefers-reduced-motion:reduce){.detail-gallery-thumbnails{scroll-behavior:auto}.detail-gallery-thumbnail,.detail-toolbar-actions button,.detail-actions-row .detail-buy{transition:none!important;animation:none!important}}
 </style>
 </head>
 
@@ -4359,14 +4441,21 @@ html[dir="rtl"] .app :is(.home-shop-header,.detail-toolbar,.search-page-header,.
       <div class="detail-toolbar">
         <button class="back" type="button" onclick="goBack()" aria-label="Back" title="Back"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m14.5 5-7 7 7 7"/></svg></button>
         <div class="home-shop-wordmark detail-toolbar-wordmark" aria-label="Shivan Shop"><span>Shivan</span><span class="home-shop-wordmark-shop">Shop</span></div>
+        <div class="detail-toolbar-actions">
+          <button id="detailShareButton" class="detail-toolbar-action" type="button" onclick="shareCurrentProduct()" aria-label="Share product" title="Share product"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5"/><path d="M5 11v9h14v-9"/></svg></button>
+          <button id="detailFavoriteButton" class="detail-favorite" type="button" onclick="event.stopPropagation();toggleCurrentProductFavorite()" aria-label="Add to Favorites" aria-pressed="false" title="Add to Favorites">♡</button>
+        </div>
       </div>
 
       <div class="detail-main">
-        <div id="detailGallery" class="detail-gallery">
-          <button id="detailFavoriteButton" class="detail-favorite" type="button" onclick="event.stopPropagation();toggleCurrentProductFavorite()" aria-label="Add to Favorites" aria-pressed="false" title="Add to Favorites">♡</button>
+        <div class="detail-gallery-column">
+          <div id="detailGallery" class="detail-gallery">
           <div id="detailGalleryTrack" class="detail-gallery-track"></div>
           <div id="detailGalleryDots" class="detail-gallery-dots"></div>
+          <span id="detailGalleryCounter" class="detail-gallery-counter" aria-live="polite">1 / 1</span>
           <div id="detailDiscountCountdown" class="detail-countdown-slot"></div>
+          </div>
+          <div id="detailGalleryThumbnails" class="detail-gallery-thumbnails" aria-label="Product image thumbnails" hidden></div>
         </div>
         <div class="detail-side">
           <div class="detail-summary">
@@ -4395,7 +4484,7 @@ html[dir="rtl"] .app :is(.home-shop-header,.detail-toolbar,.search-page-header,.
               <button onclick="changeQty(1)" aria-label="Increase quantity">+</button>
             </div>
           </div>
-          <button class="detail-buy" onclick="addDetailToCart()">زیاد بکە بۆ سەبەت 🛒</button>
+          <button class="detail-buy" type="button" onclick="addDetailToCart()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/></svg><span id="detailBuyLabel">زیاد بکە بۆ سەبەت</span></button>
         </div>
         </div>
       </div>
@@ -9264,6 +9353,62 @@ function snapshotProductDetail(){
   };
 }
 
+function detailGalleryThumbnailsMarkup(){
+  if(!currentProduct||currentGalleryImages.length<2)return "";
+  const productName=getProductName(currentProduct);
+  const imageLabel=customerUiText("Product image","وێنەی بەرهەم","صورة المنتج");
+  return currentGalleryImages.map((photo,index)=>{
+    const source=safeImageUrl(photo?.src||currentProduct.image||"");
+    const selected=index===currentGalleryIndex;
+    return `<button type="button" class="detail-gallery-thumbnail${selected?" active":""}" data-gallery-thumbnail="${index}" aria-pressed="${selected}" aria-label="${escapeHtml(imageLabel)} ${index+1}" title="${escapeHtml(imageLabel)} ${index+1}" onclick="setDetailPhoto(${index})"><img src="${escapeHtml(source)}" alt="${escapeHtml(productName)} — ${escapeHtml(imageLabel)} ${index+1}" loading="lazy" draggable="false"></button>`;
+  }).join("");
+}
+
+function renderDetailStoreAvailability(){
+  const container=document.getElementById("detailStoreAvailability");
+  if(!container||!currentProduct)return false;
+  const assignment=String(currentProduct.storeAvailability||"");
+  const inventoryAvailable=productHasAvailableInventory(currentProduct)&&variantStock(currentProduct,selectedColor,selectedSize)>0;
+  const heading=customerUiText("Store availability","بەردەستبوونا فرۆگەهان","توفر المتجر");
+  const availableText=customerUiText("Available","بەردەست","متوفر");
+  const unavailableText=customerUiText("Out of stock","لە کۆگا نەماوە","نفدت الكمية");
+  const unassignedText=customerUiText("Not assigned","تەرخان نەکراوە","غير محدد");
+  const stores=[{key:"shop1",name:"Shivan Shop 1"},{key:"shop2",name:"Shivan Shop 2"}];
+  const cards=stores.map(store=>{
+    const assigned=assignment===store.key||assignment==="both";
+    const available=assigned&&inventoryAvailable;
+    const status=available?availableText:assigned?unavailableText:unassignedText;
+    const stateClass=available?"is-available":assigned?"is-unavailable":"is-unassigned";
+    const stateGlyph=available?"✓":assigned?"×":"—";
+    return `<article class="detail-store-card ${stateClass}" data-assigned="${assigned}" data-available="${available}"><div class="detail-store-card-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18l-2-6H5l-2 6Z"/><path d="M5 10v10h14V10M9 20v-6h6v6"/><path d="M3 10a2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0"/></svg><strong>${escapeHtml(store.name)}</strong><span class="detail-store-chevron" aria-hidden="true">›</span></div><div class="detail-store-card-status ${stateClass}" role="status"><span class="detail-store-state-icon" aria-hidden="true">${stateGlyph}</span><span>${escapeHtml(status)}</span></div></article>`;
+  }).join("");
+  container.innerHTML=`<div class="detail-store-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18l-2-6H5l-2 6Z"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></svg><span>${escapeHtml(heading)}</span></div><div class="detail-store-grid">${cards}</div>`;
+  return true;
+}
+
+async function shareCurrentProduct(){
+  if(!currentProduct)return false;
+  const pricing=getProductPricing(currentProduct);
+  const productName=getProductName(currentProduct);
+  const productPrice=formatPrice(pricing?.finalPrice??(Number(currentProduct.price)||0));
+  const shareData={title:productName,text:`${productName} · ${productPrice}`,url:window.location.href};
+  try{
+    if(typeof navigator!=="undefined"&&typeof navigator.share==="function"){
+      await navigator.share(shareData);
+      return true;
+    }
+    if(typeof navigator!=="undefined"&&navigator.clipboard?.writeText){
+      await navigator.clipboard.writeText(`${shareData.title}\n${shareData.text}\n${shareData.url}`);
+      showToast(customerUiText("Product details copied","زانیاریێن بەرهەمی هاتنە کوپی کرن","تم نسخ تفاصيل المنتج"));
+      return true;
+    }
+  }catch(error){
+    if(error?.name==="AbortError")return false;
+  }
+  showToast(customerUiText("Sharing is not available on this device","شاندن ل ڤێ ئامیرێ نینە","المشاركة غير متاحة على هذا الجهاز"));
+  return false;
+}
+
 function openProduct(id,options={}){
   const p=products.find(x=>x.id===id);
   if(!p)return;
@@ -9302,7 +9447,7 @@ function openProduct(id,options={}){
 
   document.getElementById("detailName").textContent=getProductName(p);
   document.getElementById("detailPrice").innerHTML=renderProductPricing(p,{badge:true});
-  const detailStoreAvailability=document.getElementById("detailStoreAvailability");if(detailStoreAvailability)detailStoreAvailability.textContent=productStoreAvailabilityLabel(p);
+  renderDetailStoreAvailability();
   document.getElementById("detailDescription").textContent=p.description;
   renderDetailGallery(true,selectedColor);
   const discountCountdownSlot=document.getElementById("detailDiscountCountdown");
@@ -9490,8 +9635,24 @@ function syncDetailPhotoTracks(sourceTrack=null,behavior="smooth"){
 
 function renderDetailGalleryDots(){
   const dots=document.getElementById("detailGalleryDots");
-  if(!dots)return;
-  dots.innerHTML=currentGalleryImages.length>1?currentGalleryImages.map((_,index)=>`<button type="button" class="${index===currentGalleryIndex?"active":""}" onclick="setDetailPhoto(${index})" aria-label="وێنە ${index+1}"></button>`).join(""):"";
+  if(dots)dots.innerHTML="";
+  const count=currentGalleryImages.length;
+  const counter=document.getElementById("detailGalleryCounter");
+  if(counter){
+    counter.textContent=`${count?currentGalleryIndex+1:0} / ${count}`;
+    counter.setAttribute("aria-label",`${customerUiText("Image","وێنە","الصورة")} ${count?currentGalleryIndex+1:0} ${customerUiText("of","لە","من")} ${count}`);
+  }
+  const thumbnails=document.getElementById("detailGalleryThumbnails");
+  if(thumbnails){
+    thumbnails.hidden=count<2;
+    thumbnails.innerHTML=detailGalleryThumbnailsMarkup();
+    const active=thumbnails.querySelector?.(".detail-gallery-thumbnail.active");
+    if(active&&thumbnails.clientWidth){
+      const left=active.offsetLeft,right=left+active.offsetWidth,viewLeft=thumbnails.scrollLeft,viewRight=viewLeft+thumbnails.clientWidth;
+      if(left<viewLeft)thumbnails.scrollLeft=left;
+      else if(right>viewRight)thumbnails.scrollLeft=right-thumbnails.clientWidth;
+    }
+  }
 }
 
 function updateDetailPhotoSelection(sourceTrack=null,behavior="smooth"){
@@ -9768,7 +9929,9 @@ function updateDetailAvailability(){
   if(available>0)currentQty=Math.min(currentQty,available);
   document.getElementById("detailQty").textContent=currentQty;
   document.getElementById("detailStock").textContent=translateText(variantStock(currentProduct,selectedColor,selectedSize)>0?"بەردەست:":"بەردەست نەماوە").replace(/[:：]\s*$/," ").trim();
-  if(button){button.disabled=available<=0;button.textContent=available>0?`${translateText("زیاد بکە بۆ سەبەت")} 🛒`:translateText("لە کۆگا نەماوە");}
+  const label=available>0?translateText("زیاد بکە بۆ سەبەت"):translateText("لە کۆگا نەماوە");
+  if(button){button.disabled=available<=0;const labelNode=button.querySelector?.("#detailBuyLabel");if(labelNode)labelNode.textContent=label;else button.textContent=label;button.setAttribute?.("aria-label",label);}
+  if(typeof renderDetailStoreAvailability==="function")renderDetailStoreAvailability();
 }
 
 

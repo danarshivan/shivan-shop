@@ -23,7 +23,7 @@ assert.match(productRenderer, /id="ownerProductStoreAvailability"[^>]*required/,
 for (const value of ["shop1", "shop2", "both"]) assert.ok(productRenderer.includes(`value="${value}"`), `the Owner form provides the ${value} store choice`);
 assert.match(saveProduct, /validStoreAvailability[\s\S]*record\.storeAvailability=storeAvailability/, "Owner product saves validate and persist Store Availability");
 assert.match(html, /id="detailStoreAvailability"/, "Product Details has a customer-facing store availability row");
-assert.match(productOpen, /productStoreAvailabilityLabel\(p\)/, "Product Details shows the saved store assignment");
+assert.match(productOpen, /renderDetailStoreAvailability\(\)/, "Product Details renders saved branch assignments against current variant availability");
 for (const label of ["Basic Info", "Photos", "Colors & Stock", "Discounts & Offers"]) {
   assert.ok(productRenderer.includes(label), `the Owner editor exposes ${label}`);
 }
