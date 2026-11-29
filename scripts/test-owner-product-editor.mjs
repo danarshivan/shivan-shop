@@ -9,6 +9,9 @@ const saveProduct = html.match(/async function saveOwnerProduct\(event\)\{[\s\S]
 const photoList = html.match(/function renderOwnerProductPhotoList\(\)\{[\s\S]*?\n\}/)?.[0] || "";
 const editPhoto = html.match(/async function editOwnerProductPhoto\(index\)\{[\s\S]*?\n\}/)?.[0] || "";
 const cropFinish = html.match(/async function finishImageCrop\(apply\)\{[\s\S]*?\n\}/)?.[0] || "";
+const cropChoices = html.match(/function updateCropRatioChoices\(kind\)\{[\s\S]*?\n\}/)?.[0] || "";
+const cropRatio = html.match(/function setCropRatio\(ratio\)\{[\s\S]*?\n\}/)?.[0] || "";
+const cropViewport = html.match(/function sizeCropViewport\(\)\{[\s\S]*?\n\}/)?.[0] || "";
 const inventory = html.match(/function renderOwnerInventoryMatrix\(\)\{[\s\S]*?\n\}/)?.[0] || "";
 const tabSwitch = html.match(/function selectOwnerProductEditorTab\(tab,scroll=true\)\{[\s\S]*?\n\}/)?.[0] || "";
 const ownerNavigationIdentity = html.match(/function ownerNavigationIdentity\(snapshot\)\{[\s\S]*?\n\}/)?.[0] || "";
@@ -16,7 +19,7 @@ const createOwnerNavigationLedger = html.match(/function createOwnerNavigationLe
 const cropMatrix = html.match(/function ownerCropDrawMatrix\(width,height,rotation,flipX,flipY,cropX,cropY,cropWidth,cropHeight,outputWidth,outputHeight\)\{[\s\S]*?\n\}/)?.[0] || "";
 const normalizeCropTransform = values => Array.from(values, value => Object.is(value, -0) ? 0 : value);
 
-for (const [name, source] of Object.entries({ productRenderer, saveProduct, productOpen, photoList, editPhoto, cropFinish, inventory, tabSwitch, ownerNavigationIdentity, createOwnerNavigationLedger, cropMatrix })) {
+for (const [name, source] of Object.entries({ productRenderer, saveProduct, productOpen, photoList, editPhoto, cropFinish, cropChoices, cropRatio, cropViewport, inventory, tabSwitch, ownerNavigationIdentity, createOwnerNavigationLedger, cropMatrix })) {
   assert.ok(source, `Expected ${name} implementation to exist`);
 }
 assert.match(productRenderer, /id="ownerProductStoreAvailability"[^>]*required/, "the Owner product form requires Store Availability");
@@ -53,8 +56,33 @@ assert.match(cropFinish, /state\.kind==="product"&&Number\.isInteger\(state\.pho
 assert.match(cropFinish, /photos\[state\.photoIndex\]=\{src:imageUrl,color:/);
 assert.ok(cropFinish.indexOf("if(!apply)") < cropFinish.indexOf("uploadOwnerImageToCloud"), "Cancel exits before any photo upload or replacement");
 assert.match(cropFinish, /renderOwnerCropBlob\(state\)/);
+assert.match(cropChoices, /kind==="product"\?"0\.8"/);
+assert.match(cropChoices, /kind==="product"&&button\.dataset\.cropRatio!=="0\.8"/);
+assert.match(cropRatio, /pendingImageCrop\.kind==="product"&&ratioMode!=="0\.8"\)return false/);
+assert.match(cropViewport, /viewport\.style\.height=width\/ratio/);
 
 for (const ratio of ["free", "1", "0.75", "0.8", "0.5625"]) assert.ok(html.includes(`data-crop-ratio="${ratio}"`), `crop supports ${ratio}`);
+const cropButtons=["free","1","0.75","0.8","0.5625","1.7777778"].map(value=>({dataset:{cropRatio:value,...(value==="1.7777778"?{cropOnly:"ad"}:{})},hidden:false,classList:{active:false,toggle(name,active){if(name==="active")this.active=Boolean(active);}}}));
+const cropChoiceContext=vm.createContext({pendingImageCrop:{ratioMode:"0.8"},document:{querySelectorAll:()=>cropButtons}});
+vm.runInContext(cropChoices+"\nthis.updateCropRatioChoices=updateCropRatioChoices;",cropChoiceContext);
+cropChoiceContext.updateCropRatioChoices("product");
+assert.deepEqual(cropButtons.filter(button=>!button.hidden).map(button=>button.dataset.cropRatio),["0.8"],"product crop exposes only locked 4:5");
+assert.equal(cropButtons.find(button=>button.dataset.cropRatio==="0.8").classList.active,true);
+cropChoiceContext.pendingImageCrop.ratioMode="1";cropChoiceContext.updateCropRatioChoices("category");
+assert.equal(cropButtons.find(button=>button.dataset.cropRatio==="1").hidden,false,"category crop retains square option");
+assert.equal(cropButtons.find(button=>button.dataset.cropRatio==="1.7777778").hidden,true,"banner-only ratio remains restricted for categories");
+cropChoiceContext.pendingImageCrop.ratioMode="1.7777778";cropChoiceContext.updateCropRatioChoices("ad");
+assert.equal(cropButtons.find(button=>button.dataset.cropRatio==="1.7777778").hidden,false,"banner keeps its 16:9 option");
+const zoom={value:"1"},ratioState={kind:"product",ratioMode:"0.8",ratio:0.8,zoom:1,frameWidth:null,left:0,top:0,scale:1};
+const cropRatioContext=vm.createContext({pendingImageCrop:ratioState,clearOwnerCropPreview(){},document:{getElementById:()=>zoom,querySelectorAll:()=>cropButtons},sizeCropViewport(){},layoutCropImage(){}});
+vm.runInContext(cropRatio+"\nthis.setCropRatio=setCropRatio;",cropRatioContext);
+assert.equal(cropRatioContext.setCropRatio(1),false,"product crop cannot switch away from 4:5");
+assert.equal(ratioState.ratio,0.8);
+ratioState.kind="category";cropRatioContext.setCropRatio(0.75);
+assert.equal(ratioState.ratio,0.75,"category crop remains adjustable");
+const cropViewportElement={style:{}},cropSizeContext=vm.createContext({pendingImageCrop:{ratio:0.8,frameWidth:null},window:{visualViewport:{height:844},innerHeight:844},document:{getElementById:()=>cropViewportElement,querySelector:()=>({clientWidth:460})}});
+vm.runInContext(cropViewport+"\nthis.sizeCropViewport=sizeCropViewport;",cropSizeContext);cropSizeContext.sizeCropViewport();
+assert.equal(parseFloat(cropViewportElement.style.width)/parseFloat(cropViewportElement.style.height),0.8,"crop preview frame matches the customer 4:5 frame");
 for (const languageLabel of [
   `["زانیاریێن سەرەکی","Basic Info","المعلومات الأساسية"]`,
   `["ڕەنگ و ستۆک","Colors & Stock","الألوان والمخزون"]`,

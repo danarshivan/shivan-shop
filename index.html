@@ -3904,6 +3904,7 @@ html.detail-view-open .language-switcher{display:none!important}
 /* Product Details mobile reference-fit refinements */
 .app.detail-mode #detailView{padding-bottom:0}
 .app.detail-mode #detailView .detail{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+.app.detail-mode #detailView .detail-gallery{height:auto;aspect-ratio:4/5;min-height:0}
 .detail-gallery-column{gap:7px;padding:10px 16px 0}
 .app.detail-mode #detailView .detail-gallery .detail-image{object-fit:contain}
 .detail-gallery-thumbnails{display:flex;align-items:center;justify-content:flex-start;gap:6px}
@@ -3927,8 +3928,8 @@ html.detail-view-open .language-switcher{display:none!important}
 .app.detail-mode #detailView .detail-actions-row .detail-quantity .qty{flex:0 1 164px;width:min(164px,calc(100% - 64px));min-width:0;min-height:40px;padding:2px 4px;gap:2px;justify-content:space-between}
 .app.detail-mode #detailView .detail-actions-row .detail-quantity .qty button{width:28px;height:30px;flex:0 0 28px;border-radius:7px;font-size:18px}
 .app.detail-mode #detailView .detail-actions-row .detail-quantity .qty span{min-width:15px}
-@media(max-width:360px){.app.detail-mode #detailView .detail-toolbar{grid-template-columns:36px minmax(0,1fr) auto;gap:5px;padding-right:max(9px,env(safe-area-inset-right,0px));padding-left:max(9px,env(safe-area-inset-left,0px))}.app.detail-mode #detailView .detail-toolbar .back{width:36px;height:36px;flex-basis:36px}.detail-toolbar-actions{gap:5px}.detail-toolbar-actions .detail-toolbar-action,.app.detail-mode #detailView .detail-toolbar-actions .detail-favorite{width:34px;height:34px;flex-basis:34px}.app.detail-mode #detailView .detail-toolbar .detail-toolbar-wordmark{font-size:15px}.detail-gallery-column{padding-right:11px;padding-left:11px}.app.detail-mode #detailView .detail-gallery{height:clamp(200px,28vh,230px);height:clamp(200px,28svh,230px);border-radius:19px}.detail-gallery-thumbnails{gap:6px}.detail-store-grid{gap:7px}.detail-store-card{padding:9px 7px}.detail-store-card-head{gap:5px}.detail-store-card-head>svg{width:18px;height:18px;flex-basis:18px}.detail-store-card-status{font-size:10px}.app.detail-mode #detailView .detail-side{padding-right:15px;padding-left:15px}.app.detail-mode #detailView .detail-actions-row{padding-right:15px;padding-left:15px}}
-@media(min-width:700px){.app.detail-mode #detailView .detail{padding:8px 28px calc(36px + env(safe-area-inset-bottom,0px));gap:16px}.app.detail-mode #detailView .detail-toolbar{border:1px solid rgba(148,121,224,.23);border-radius:18px}.app.detail-mode #detailView .detail-main{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr);align-items:start;gap:24px}.detail-gallery-column{padding:0}.app.detail-mode #detailView .detail-gallery{height:min(62dvh,690px);min-height:470px;border-radius:23px}.app.detail-mode #detailView .detail-side{gap:22px;padding:23px;border:1px solid rgba(148,121,224,.28);border-radius:21px;background:linear-gradient(145deg,#0c0b18,#080a14)}.app.detail-mode #detailView .detail-title{font-size:32px}.app.detail-mode #detailView .detail-price{font-size:26px}.app.detail-mode #detailView .detail-actions-row{padding-inline:0}.app.detail-mode #detailView .detail-content-section{margin-inline:0;padding-inline:22px}}
+@media(max-width:360px){.app.detail-mode #detailView .detail-toolbar{grid-template-columns:36px minmax(0,1fr) auto;gap:5px;padding-right:max(9px,env(safe-area-inset-right,0px));padding-left:max(9px,env(safe-area-inset-left,0px))}.app.detail-mode #detailView .detail-toolbar .back{width:36px;height:36px;flex-basis:36px}.detail-toolbar-actions{gap:5px}.detail-toolbar-actions .detail-toolbar-action,.app.detail-mode #detailView .detail-toolbar-actions .detail-favorite{width:34px;height:34px;flex-basis:34px}.app.detail-mode #detailView .detail-toolbar .detail-toolbar-wordmark{font-size:15px}.detail-gallery-column{padding-right:11px;padding-left:11px}.app.detail-mode #detailView .detail-gallery{height:auto;aspect-ratio:4/5;min-height:0;border-radius:19px}.detail-gallery-thumbnails{gap:6px}.detail-store-grid{gap:7px}.detail-store-card{padding:9px 7px}.detail-store-card-head{gap:5px}.detail-store-card-head>svg{width:18px;height:18px;flex-basis:18px}.detail-store-card-status{font-size:10px}.app.detail-mode #detailView .detail-side{padding-right:15px;padding-left:15px}.app.detail-mode #detailView .detail-actions-row{padding-right:15px;padding-left:15px}}
+@media(min-width:700px){.app.detail-mode #detailView .detail{padding:8px 28px calc(36px + env(safe-area-inset-bottom,0px));gap:16px}.app.detail-mode #detailView .detail-toolbar{border:1px solid rgba(148,121,224,.23);border-radius:18px}.app.detail-mode #detailView .detail-main{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr);align-items:start;gap:24px}.detail-gallery-column{padding:0}.app.detail-mode #detailView .detail-gallery{height:auto;aspect-ratio:4/5;min-height:0;border-radius:23px}.app.detail-mode #detailView .detail-side{gap:22px;padding:23px;border:1px solid rgba(148,121,224,.28);border-radius:21px;background:linear-gradient(145deg,#0c0b18,#080a14)}.app.detail-mode #detailView .detail-title{font-size:32px}.app.detail-mode #detailView .detail-price{font-size:26px}.app.detail-mode #detailView .detail-actions-row{padding-inline:0}.app.detail-mode #detailView .detail-content-section{margin-inline:0;padding-inline:22px}}
 @media(prefers-reduced-motion:reduce){.detail-gallery-thumbnails{scroll-behavior:auto}.detail-gallery-thumbnail,.detail-toolbar-actions button,.detail-actions-row .detail-buy{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -6881,6 +6882,15 @@ function setOwnerImageStatus(message){
   if(status)status.textContent=message||"";
 }
 
+function updateCropRatioChoices(kind){
+  const ratioMode=kind==="product"?"0.8":pendingImageCrop?.ratioMode;
+  document.querySelectorAll("[data-crop-ratio]").forEach(button=>{
+    const only=button.dataset.cropOnly;
+    button.hidden=Boolean((only&&only!==kind)||(kind==="product"&&button.dataset.cropRatio!=="0.8"));
+    button.classList.toggle("active",button.dataset.cropRatio===ratioMode);
+  });
+}
+
 function showImageCrop(source,details){
   const image=document.getElementById("cropImage");
   image.onload=()=>{
@@ -6896,8 +6906,7 @@ function showImageCrop(source,details){
     const cropStatus=document.getElementById("cropStatus");
     const queuedCount=ownerProductImageQueue?.files.length||details.queueIndex+1;
     if(cropStatus)cropStatus.textContent=details.queue?ownerDashboardText(`Photo ${details.queueIndex+1} of ${queuedCount}: drag, zoom, or resize the crop, then preview it.`,`وێنە ${details.queueIndex+1} ژ ${queuedCount}: بکشە، زووم بکە، یان قەبارەیا بڕینێ بگۆڕە و پێشبینین بکە.`,`الصورة ${details.queueIndex+1} من ${queuedCount}: اسحب أو كبّر أو غيّر إطار القص ثم اعرض المعاينة.`):ownerDashboardText("Drag or zoom the photo, then save the crop.","وێنەکە بکشە یان زووم بکە، پاشان بڕینەکە پاشەکەفت بکە.","اسحب الصورة أو كبّرها ثم احفظ القص.");
-    document.querySelectorAll("[data-crop-ratio]").forEach(button=>button.classList.toggle("active",button.dataset.cropRatio===pendingImageCrop.ratioMode));
-    document.querySelectorAll("[data-crop-only]").forEach(button=>button.hidden=button.dataset.cropOnly!==details.kind);
+    updateCropRatioChoices(details.kind);
     const previewButton=document.querySelector('[data-crop-action="preview"]');if(previewButton)previewButton.textContent=ownerDashboardText("Preview","پێشبینین","معاينة");
     document.getElementById("cropZoom").value="1";
     const colorRow=document.getElementById("cropColorRow");
@@ -7056,9 +7065,10 @@ window.visualViewport?.addEventListener("resize",()=>{
 });
 
 function setCropRatio(ratio){
-  if(!pendingImageCrop)return;
-  clearOwnerCropPreview();
+  if(!pendingImageCrop)return false;
   const ratioMode=String(ratio);
+  if(pendingImageCrop.kind==="product"&&ratioMode!=="0.8")return false;
+  clearOwnerCropPreview();
   pendingImageCrop.ratioMode=ratioMode;
   if(ratioMode!=="free")pendingImageCrop.ratio=Math.max(.2,Math.min(5,Number(ratioMode)||1));
   pendingImageCrop.zoom=1;pendingImageCrop.frameWidth=null;pendingImageCrop.left=null;pendingImageCrop.top=null;pendingImageCrop.scale=null;
