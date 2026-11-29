@@ -3231,17 +3231,22 @@ html.detail-view-open .language-switcher select{flex:1;min-width:0;max-width:non
 .detail-image{cursor:zoom-in}
 
 html.detail-image-fullscreen-open,body.detail-image-fullscreen-open{overflow:hidden!important;overscroll-behavior:none}
-.detail-image-fullscreen{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;padding:0;background:rgba(3,4,10,.88);overflow:hidden}
+.detail-image-fullscreen{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;min-height:0;z-index:10000;display:none;align-items:stretch;justify-content:center;padding:0;background:#000;overflow:hidden;opacity:0;transform:translate3d(0,8px,0) scale(.995);transition:opacity .24s ease,transform .28s cubic-bezier(.2,.72,.2,1);overscroll-behavior:none;touch-action:none;will-change:opacity,transform}
 .detail-image-fullscreen.show{display:flex}
-.detail-fullscreen-backdrop{position:absolute;inset:-30px;width:calc(100% + 60px);height:calc(100% + 60px);object-fit:cover;filter:blur(24px) brightness(.28) saturate(.8);opacity:.7;pointer-events:none}
-.detail-fullscreen-track{position:absolute;inset:0;z-index:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;direction:ltr;scroll-behavior:auto;touch-action:pan-x pan-y pinch-zoom;user-select:none}
-.detail-fullscreen-slide{flex:0 0 100%;width:100%;height:100%;display:flex;align-items:center;justify-content:center;scroll-snap-align:center;scroll-snap-stop:always;padding:7dvh 6vw;user-select:none}
-.detail-fullscreen-image{position:relative;z-index:1;display:block;width:auto;height:auto;max-width:88vw;max-height:84dvh;object-fit:contain;border:1px solid rgba(255,255,255,.16);border-radius:16px;box-shadow:0 18px 70px rgba(0,0,0,.55)}
-.detail-fullscreen-close{position:absolute;z-index:3;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.3);background:rgba(5,7,16,.72);color:#fff;cursor:pointer}
-.detail-fullscreen-close{display:flex;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));width:42px;height:42px;border-radius:50%;font-size:27px}
-.detail-fullscreen-dots{position:absolute;z-index:3;bottom:max(22px,env(safe-area-inset-bottom));left:0;right:0;display:flex;justify-content:center;gap:7px}
-.detail-fullscreen-dots button{width:8px;height:8px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.62)}
-.detail-fullscreen-dots button.active{width:20px;border-radius:8px;background:var(--shop-primary,#9c7bff)}
+.detail-image-fullscreen.show.is-open{opacity:1;transform:translate3d(0,0,0) scale(1)}
+.detail-image-fullscreen.show.is-closing{opacity:0;transform:translate3d(0,8px,0) scale(.99);pointer-events:none}
+
+.detail-fullscreen-track{position:absolute;inset:0;z-index:1;display:flex;overflow:hidden;direction:ltr;user-select:none;touch-action:none;overscroll-behavior:none}
+.detail-fullscreen-slide{box-sizing:border-box;flex:0 0 100%;width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding-block:max(48px,calc(env(safe-area-inset-top,0px) + 40px)) max(28px,calc(env(safe-area-inset-bottom,0px) + 24px));padding-inline:max(0px,env(safe-area-inset-left,0px)) max(0px,env(safe-area-inset-right,0px));user-select:none}
+.detail-fullscreen-image{position:relative;z-index:1;display:block;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;border:0;border-radius:0;box-shadow:none;transform:translate3d(var(--fullscreen-image-x,0px),var(--fullscreen-image-y,0px),0) scale(var(--fullscreen-image-scale,1));transform-origin:center center;transition:transform .22s cubic-bezier(.2,.72,.2,1);cursor:zoom-in;user-select:none;-webkit-user-drag:none;touch-action:none;will-change:transform}
+.detail-fullscreen-image.is-zoomed{cursor:grab}
+.detail-fullscreen-image.is-zooming{cursor:grabbing;transition:none!important}
+.detail-fullscreen-close{position:absolute;z-index:5;display:flex;align-items:center;justify-content:center;top:max(12px,calc(env(safe-area-inset-top,0px) + 8px));right:max(12px,calc(env(safe-area-inset-right,0px) + 8px));width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(30,30,30,.68);color:#fff;font-size:27px;line-height:1;cursor:pointer;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.detail-fullscreen-close:focus-visible{outline:2px solid rgba(255,255,255,.9);outline-offset:3px}
+.detail-fullscreen-counter{position:absolute;z-index:5;top:max(12px,calc(env(safe-area-inset-top,0px) + 8px));left:50%;min-height:36px;display:flex;align-items:center;justify-content:center;transform:translateX(-50%);padding:0 12px;border-radius:999px;background:rgba(30,30,30,.62);color:rgba(255,255,255,.96);font-size:14px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;direction:ltr;pointer-events:none;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.detail-image-fullscreen.is-dragging{transition:none!important;background:rgba(0,0,0,var(--fullscreen-drag-opacity,1))}
+.detail-image-fullscreen.is-dragging .detail-fullscreen-track{transform:translate3d(0,var(--fullscreen-drag-y,0px),0);transition:none!important}
+@media(prefers-reduced-motion:reduce){.detail-image-fullscreen,.detail-image-fullscreen *{transition:none!important;scroll-behavior:auto!important}}
 
 /* iPhone-style product color swatches. */
 .app.detail-mode #colorOptions{align-items:center;gap:5px;flex-wrap:wrap}
@@ -4824,10 +4829,10 @@ html.detail-view-open .language-switcher{display:none!important}
 </div>
 
 <div id="detailImageFullscreen" class="detail-image-fullscreen" role="dialog" aria-modal="true" aria-label="وێنەی بەرهەم" aria-hidden="true" onclick="if(event.target===this)closeDetailImageFullscreen()">
-  <img id="detailFullscreenBackdrop" class="detail-fullscreen-backdrop" alt="" aria-hidden="true">
-  <button class="detail-fullscreen-close" type="button" onclick="closeDetailImageFullscreen()" aria-label="داخستن">×</button>
+  <button class="detail-fullscreen-close" type="button" onclick="closeDetailImageFullscreen()" aria-label="Close image viewer">×</button>
+
   <div id="detailFullscreenTrack" class="detail-fullscreen-track"></div>
-  <div id="detailFullscreenDots" class="detail-fullscreen-dots"></div>
+  <span id="detailFullscreenCounter" class="detail-fullscreen-counter" aria-live="polite" aria-label="Image 1 of 1">1 / 1</span>
 </div>
 
 
@@ -6331,6 +6336,11 @@ let selectedColor = "";
 let currentGalleryImages=[];
 let currentGalleryIndex=0;
 let detailPhotoAnimationFrames=new WeakMap();
+let detailFullscreenPointers=new Map();
+let detailFullscreenGesture=null;
+let detailFullscreenLastTap=null;
+let detailFullscreenZoomState={image:null,scale:1,x:0,y:0};
+let detailFullscreenCloseTimer=0;
 let detailRecommendationPool=[];
 let detailRecommendationCursor=0;
 let detailRecommendationObserver=null;
@@ -9545,7 +9555,6 @@ function animateDetailPhotoTrack(track,index,duration=600){
 function bindDetailPhotoGestures(){
   const gallery=document.getElementById("detailGallery");
   const galleryTrack=document.getElementById("detailGalleryTrack");
-  const fullscreenTrack=document.getElementById("detailFullscreenTrack");
   const bindTrack=(track)=>{
     if(!track||track.dataset.photoTrackBound)return;
     track.dataset.photoTrackBound="true";
@@ -9627,7 +9636,7 @@ function bindDetailPhotoGestures(){
     },{passive:true});
   };
   bindTrack(galleryTrack);
-  bindTrack(fullscreenTrack);
+  bindDetailFullscreenGestures();
   if(gallery&&!gallery.dataset.photoTapBound){
     gallery.dataset.photoTapBound="true";
     gallery.addEventListener("click",event=>{
@@ -9638,12 +9647,6 @@ function bindDetailPhotoGestures(){
       if(!event.target.closest(".detail-image")||(event.key!=="Enter"&&event.key!==" "))return;
       event.preventDefault();
       openDetailImageFullscreen();
-    });
-  }
-  if(fullscreenTrack&&!fullscreenTrack.dataset.outsideTapBound){
-    fullscreenTrack.dataset.outsideTapBound="true";
-    fullscreenTrack.addEventListener("click",event=>{
-      if(!event.target.closest(".detail-fullscreen-image"))closeDetailImageFullscreen();
     });
   }
 }
@@ -9816,42 +9819,287 @@ function loadMoreDetailRecommendations(){
   }else sentinel.textContent="";
 }
 
+function detailFullscreenClampTransform(image,scale,x,y){
+  const slide=image?.closest?.(".detail-fullscreen-slide");
+  const areaWidth=Math.max(1,Number(slide?.clientWidth)||Number(window.innerWidth)||1);
+  const areaHeight=Math.max(1,Number(slide?.clientHeight)||Number(window.innerHeight)||1);
+  const width=Math.max(1,Number(image?.clientWidth)||Number(image?.naturalWidth)||1);
+  const height=Math.max(1,Number(image?.clientHeight)||Number(image?.naturalHeight)||1);
+  const maxX=Math.max(0,(width*scale-areaWidth)/2);
+  const maxY=Math.max(0,(height*scale-areaHeight)/2);
+  return {x:Math.max(-maxX,Math.min(maxX,Number(x)||0)),y:Math.max(-maxY,Math.min(maxY,Number(y)||0))};
+}
+
+function detailFullscreenApplyTransform(image,scale,x,y,immediate=false){
+  const target=image||detailFullscreenZoomState.image;
+  if(!target)return {scale:1,x:0,y:0};
+  const boundedScale=Math.max(1,Math.min(4,Number(scale)||1));
+  const point=detailFullscreenClampTransform(target,boundedScale,x,y);
+  target.dataset.fullscreenZoomScale=String(boundedScale);
+  target.style.setProperty("--fullscreen-image-scale",String(boundedScale));
+  target.style.setProperty("--fullscreen-image-x",point.x+"px");
+  target.style.setProperty("--fullscreen-image-y",point.y+"px");
+  target.classList.toggle("is-zoomed",boundedScale>1.02);
+  target.classList.toggle("is-zooming",Boolean(immediate));
+  detailFullscreenZoomState={image:target,scale:boundedScale,x:point.x,y:point.y};
+  return detailFullscreenZoomState;
+}
+
+function detailFullscreenClearDrag(){
+  const viewer=document.getElementById("detailImageFullscreen");
+  if(!viewer)return;
+  viewer.classList.remove("is-dragging");
+  viewer.style.removeProperty("--fullscreen-drag-y");
+  viewer.style.removeProperty("--fullscreen-drag-opacity");
+}
+
+function resetDetailFullscreenZoom(){
+  const image=detailFullscreenZoomState.image||document.getElementById("detailFullscreenImage");
+  detailFullscreenPointers.clear();
+  detailFullscreenGesture=null;
+  detailFullscreenLastTap=null;
+  if(image)detailFullscreenApplyTransform(image,1,0,0,false);
+  detailFullscreenZoomState={image:null,scale:1,x:0,y:0};
+  detailFullscreenClearDrag();
+}
+
+function detailFullscreenToggleZoom(image,x,y){
+  const current=image===detailFullscreenZoomState.image?detailFullscreenZoomState:{image,scale:1,x:0,y:0};
+  if(current.scale>1.02)return detailFullscreenApplyTransform(image,1,0,0,false);
+  const rect=image.getBoundingClientRect();
+  const centerX=rect.left+rect.width/2;
+  const centerY=rect.top+rect.height/2;
+  const scale=2.4;
+  return detailFullscreenApplyTransform(image,scale,-(x-centerX)*(scale-1),-(y-centerY)*(scale-1),false);
+}
+
+function bindDetailFullscreenGestures(){
+  const track=document.getElementById("detailFullscreenTrack");
+  const viewer=document.getElementById("detailImageFullscreen");
+  if(!track||!viewer||track.dataset.fullscreenGesturesBound)return;
+  track.dataset.fullscreenGesturesBound="true";
+  let suppressClickUntil=0;
+  let lastPointerZoomAt=0;
+  const activeImage=()=>document.getElementById("detailFullscreenImage");
+  const prevent=event=>{if(event.cancelable)event.preventDefault();};
+  const point=event=>({x:Number(event.clientX)||0,y:Number(event.clientY)||0});
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const center=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+  track.addEventListener("pointerdown",event=>{
+    if(!viewer.classList.contains("show")||viewer.classList.contains("is-closing"))return;
+    if(event.pointerType==="mouse"&&event.button!==0)return;
+    const image=activeImage();
+    if(!image)return;
+    const current=detailFullscreenZoomState.image===image?detailFullscreenZoomState:{scale:1,x:0,y:0};
+    const start=point(event);
+    detailFullscreenPointers.set(event.pointerId,start);
+    try{track.setPointerCapture(event.pointerId);}catch(error){}
+    if(detailFullscreenPointers.size>=2){
+      const pair=Array.from(detailFullscreenPointers.values()).slice(0,2);
+      const midpoint=center(pair[0],pair[1]);
+      const rect=image.getBoundingClientRect();
+      const baseCenterX=rect.left+rect.width/2-current.x;
+      const baseCenterY=rect.top+rect.height/2-current.y;
+      const scale=Math.max(1,Number(current.scale)||1);
+      detailFullscreenGesture={
+        mode:"pinch",image,startDistance:Math.max(1,distance(pair[0],pair[1])),
+        startScale:scale,baseCenterX,baseCenterY,
+        localX:(midpoint.x-(baseCenterX+current.x))/scale,
+        localY:(midpoint.y-(baseCenterY+current.y))/scale,
+        startIndex:currentGalleryIndex,startedAt:Date.now(),moved:true
+      };
+    }else{
+      detailFullscreenGesture={
+        mode:"pending",image,startX:start.x,startY:start.y,lastX:start.x,lastY:start.y,
+        startScale:Number(current.scale)||1,startZoomX:Number(current.x)||0,startZoomY:Number(current.y)||0,
+        startScrollLeft:track.scrollLeft,startIndex:currentGalleryIndex,startedAt:Date.now(),moved:false
+      };
+    }
+    prevent(event);
+  },{passive:false});
+  track.addEventListener("pointermove",event=>{
+    if(!detailFullscreenPointers.has(event.pointerId)||!detailFullscreenGesture)return;
+    const currentPoint=point(event);
+    detailFullscreenPointers.set(event.pointerId,currentPoint);
+    const gesture=detailFullscreenGesture;
+    gesture.lastX=currentPoint.x;gesture.lastY=currentPoint.y;
+    if(gesture.mode==="pinch"&&detailFullscreenPointers.size>=2){
+      const pair=Array.from(detailFullscreenPointers.values()).slice(0,2);
+      const midpoint=center(pair[0],pair[1]);
+      const scale=Math.max(1,Math.min(4,gesture.startScale*distance(pair[0],pair[1])/gesture.startDistance));
+      detailFullscreenApplyTransform(gesture.image,scale,midpoint.x-gesture.baseCenterX-gesture.localX*scale,midpoint.y-gesture.baseCenterY-gesture.localY*scale,true);
+      gesture.moved=true;
+      prevent(event);
+      return;
+    }
+    if(detailFullscreenPointers.size>1){prevent(event);return;}
+    const dx=currentPoint.x-gesture.startX;
+    const dy=currentPoint.y-gesture.startY;
+    if(gesture.mode==="pending"&&Math.max(Math.abs(dx),Math.abs(dy))>=9){
+      if(gesture.startScale>1.02)gesture.mode="pan";
+      else if(Math.abs(dx)>Math.abs(dy)*1.12)gesture.mode="swipe";
+      else if(dy>Math.abs(dx)*1.12)gesture.mode="dismiss";
+      gesture.moved=true;
+    }
+    if(gesture.mode==="pan"){
+      detailFullscreenApplyTransform(gesture.image,gesture.startScale,gesture.startZoomX+dx,gesture.startZoomY+dy,true);
+      prevent(event);
+    }else if(gesture.mode==="swipe"){
+      const maxScroll=Math.max(0,(currentGalleryImages.length-1)*track.clientWidth);
+      track.scrollLeft=Math.max(0,Math.min(maxScroll,gesture.startScrollLeft-dx));
+      prevent(event);
+    }else if(gesture.mode==="dismiss"){
+      const down=Math.max(0,dy);
+      const progress=Math.min(.72,down/Math.max(1,Number(window.innerHeight)||700)*1.3);
+      viewer.style.setProperty("--fullscreen-drag-y",down+"px");
+      viewer.style.setProperty("--fullscreen-drag-opacity",String(1-progress));
+      viewer.classList.add("is-dragging");
+      prevent(event);
+    }
+  },{passive:false});
+  const finishPointer=(event,cancelled=false)=>{
+    if(!detailFullscreenPointers.has(event.pointerId))return;
+    const gesture=detailFullscreenGesture;
+    const finalPoint=point(event);
+    detailFullscreenPointers.delete(event.pointerId);
+    try{if(track.hasPointerCapture(event.pointerId))track.releasePointerCapture(event.pointerId);}catch(error){}
+    if(cancelled){
+      detailFullscreenPointers.clear();detailFullscreenGesture=null;
+      gesture?.image?.classList.remove("is-zooming");
+      if(gesture?.image&&detailFullscreenZoomState.image===gesture.image)detailFullscreenApplyTransform(gesture.image,detailFullscreenZoomState.scale,detailFullscreenZoomState.x,detailFullscreenZoomState.y,false);
+      detailFullscreenClearDrag();
+      animateDetailPhotoTrack(track,currentGalleryIndex,180);
+      return;
+    }
+    if(gesture?.mode==="pinch"){
+      if(detailFullscreenPointers.size===1){
+        const remaining=Array.from(detailFullscreenPointers.entries())[0];
+        const zoom=detailFullscreenZoomState;
+        detailFullscreenGesture={
+          mode:"pending",image:gesture.image,startX:remaining[1].x,startY:remaining[1].y,lastX:remaining[1].x,lastY:remaining[1].y,
+          startScale:zoom.scale,startZoomX:zoom.x,startZoomY:zoom.y,startScrollLeft:track.scrollLeft,
+          startIndex:currentGalleryIndex,startedAt:Date.now(),moved:true
+        };
+      }else detailFullscreenGesture=null;
+      gesture.image?.classList.remove("is-zooming");
+      if(gesture.image&&detailFullscreenZoomState.image===gesture.image)detailFullscreenApplyTransform(gesture.image,detailFullscreenZoomState.scale,detailFullscreenZoomState.x,detailFullscreenZoomState.y,false);
+      return;
+    }
+    if(detailFullscreenPointers.size>0)return;
+    detailFullscreenGesture=null;
+    if(!gesture)return;
+    const dx=finalPoint.x-gesture.startX;
+    const dy=finalPoint.y-gesture.startY;
+    const elapsed=Math.max(1,Date.now()-gesture.startedAt);
+    gesture.image?.classList.remove("is-zooming");
+    if(gesture.mode==="pan"){
+      detailFullscreenApplyTransform(gesture.image,detailFullscreenZoomState.scale,detailFullscreenZoomState.x,detailFullscreenZoomState.y,false);
+      suppressClickUntil=Date.now()+300;
+      return;
+    }
+    if(gesture.mode==="swipe"){
+      suppressClickUntil=Date.now()+350;
+      const threshold=Math.max(42,(Number(window.innerWidth)||390)*.12);
+      if(dx<=-threshold&&currentGalleryIndex<currentGalleryImages.length-1)setDetailPhoto(currentGalleryIndex+1);
+      else if(dx>=threshold&&currentGalleryIndex>0)setDetailPhoto(currentGalleryIndex-1);
+      else animateDetailPhotoTrack(track,currentGalleryIndex,180);
+      return;
+    }
+    if(gesture.mode==="dismiss"){
+      suppressClickUntil=Date.now()+350;
+      const threshold=Math.max(84,(Number(window.innerHeight)||700)*.12);
+      if(dy>=threshold||(dy>=38&&dy/elapsed>.65)){
+        detailFullscreenClearDrag();
+        closeDetailImageFullscreen();
+      }else detailFullscreenClearDrag();
+      return;
+    }
+    if(gesture.mode==="pending"&&!gesture.moved&&Math.hypot(dx,dy)<10){
+      const now=Date.now();
+      if(detailFullscreenLastTap&&now-detailFullscreenLastTap.time<320&&distance(finalPoint,detailFullscreenLastTap)<30){
+        detailFullscreenLastTap=null;
+        suppressClickUntil=now+350;
+        lastPointerZoomAt=now;
+        detailFullscreenToggleZoom(gesture.image,finalPoint.x,finalPoint.y);
+      }else detailFullscreenLastTap={time:now,x:finalPoint.x,y:finalPoint.y};
+    }else if(gesture.moved)suppressClickUntil=Date.now()+300;
+  };
+  track.addEventListener("pointerup",event=>finishPointer(event,false),{passive:false});
+  track.addEventListener("pointercancel",event=>finishPointer(event,true),{passive:false});
+  track.addEventListener("dblclick",event=>{
+    if(Date.now()-lastPointerZoomAt<350)return;
+    const image=event.target?.closest?.(".detail-fullscreen-image")||activeImage();
+    if(!image)return;
+    prevent(event);
+    event.stopPropagation();
+    detailFullscreenLastTap=null;
+    suppressClickUntil=Date.now()+350;
+    lastPointerZoomAt=Date.now();
+    detailFullscreenToggleZoom(image,Number(event.clientX)||0,Number(event.clientY)||0);
+  });
+  track.addEventListener("click",event=>{
+    if(Date.now()<suppressClickUntil){event.preventDefault();event.stopPropagation();return;}
+    if(!event.target?.closest?.(".detail-fullscreen-image"))closeDetailImageFullscreen();
+  },true);
+}
+
 function renderDetailFullscreenGallery(){
-  const current=currentGalleryImages[currentGalleryIndex];
-  const source=safeImageUrl(current?.src||currentProduct?.image||"");
-  const backdrop=document.getElementById("detailFullscreenBackdrop");
-  if(!backdrop)return;
-  backdrop.src=source;
-  const multiple=currentGalleryImages.length>1;
-  const dots=document.getElementById("detailFullscreenDots");
-  dots.innerHTML=multiple?currentGalleryImages.map((_,index)=>`<button type="button" class="${index===currentGalleryIndex?"active":""}" onclick="setDetailPhoto(${index})" aria-label="وێنە ${index+1}"></button>`).join(""):"";
+  const count=currentGalleryImages.length;
+  const counter=document.getElementById("detailFullscreenCounter");
+  const close=document.querySelector("#detailImageFullscreen .detail-fullscreen-close");
+  if(counter){
+    counter.textContent=(count?currentGalleryIndex+1:0)+" / "+count;
+    counter.setAttribute("aria-label",customerUiText("Image","وێنە","الصورة")+" "+(count?currentGalleryIndex+1:0)+" "+customerUiText("of","لە","من")+" "+count);
+  }
+  if(close)close.setAttribute("aria-label",customerUiText("Close image viewer","وێنە دابخە","إغلاق عارض الصور"));
 }
 
 function openDetailImageFullscreen(){
   if(!currentProduct)return;
   const viewer=document.getElementById("detailImageFullscreen");
+  if(!viewer)return;
+  if(detailFullscreenCloseTimer){clearTimeout(detailFullscreenCloseTimer);detailFullscreenCloseTimer=0;}
+  resetDetailFullscreenZoom();
   renderDetailFullscreenGallery();
+  viewer.classList.remove("is-closing","is-open","is-dragging");
   viewer.classList.add("show");
   viewer.setAttribute("aria-hidden","false");
   document.documentElement.classList.add("detail-image-fullscreen-open");
   document.body.classList.add("detail-image-fullscreen-open");
-  requestAnimationFrame(()=>syncDetailPhotoTracks(null,"auto"));
+  requestAnimationFrame(()=>{
+    if(!viewer.classList.contains("show"))return;
+    viewer.classList.add("is-open");
+    syncDetailPhotoTracks(null,"auto");
+  });
   viewer.querySelector(".detail-fullscreen-close")?.focus();
 }
 
 function closeDetailImageFullscreen(restoreFocus=true){
   const viewer=document.getElementById("detailImageFullscreen");
-  if(!viewer?.classList.contains("show"))return;
-  viewer.classList.remove("show");
-  viewer.setAttribute("aria-hidden","true");
-  document.documentElement.classList.remove("detail-image-fullscreen-open");
-  document.body.classList.remove("detail-image-fullscreen-open");
-  if(restoreFocus&&document.getElementById("detailView")?.classList.contains("active"))document.getElementById("detailImage")?.focus();
+  if(!viewer?.classList.contains("show")||viewer.classList.contains("is-closing"))return;
+  detailFullscreenPointers.clear();
+  detailFullscreenGesture=null;
+  detailFullscreenClearDrag();
+  viewer.classList.remove("is-open");
+  viewer.classList.add("is-closing");
+  const finish=()=>{
+    if(!viewer.classList.contains("is-closing"))return;
+    viewer.classList.remove("show","is-closing");
+    viewer.setAttribute("aria-hidden","true");
+    document.documentElement.classList.remove("detail-image-fullscreen-open");
+    document.body.classList.remove("detail-image-fullscreen-open");
+    resetDetailFullscreenZoom();
+    detailFullscreenCloseTimer=0;
+    if(restoreFocus&&document.getElementById("detailView")?.classList.contains("active"))document.getElementById("detailImage")?.focus();
+  };
+  if(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches)finish();
+  else detailFullscreenCloseTimer=setTimeout(finish,300);
 }
 
 function setDetailPhoto(index,behavior="smooth"){
   if(index<0||index>=currentGalleryImages.length)return;
   if(index===currentGalleryIndex)return;
+  resetDetailFullscreenZoom();
   currentGalleryIndex=index;
   updateDetailPhotoSelection(null,behavior);
 }
