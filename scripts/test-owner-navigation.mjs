@@ -192,6 +192,7 @@ function createOwnerNavigationRuntime(){
     renderShopOnboardingOwnerEditor: box => { box.innerHTML = "onboarding"; },
     renderOwnerCustomers: box => { box.innerHTML = "customers"; }, renderOwnerAnalytics: box => { box.innerHTML = "analytics"; },
     renderOwnerReports: box => { box.innerHTML = "reports"; }, renderOwnerDashboardNavigation: () => {},
+    refreshOwnerPhase1Flag: () => false, ownerPhase1FeatureEnabled: false,
     scrollOwnerTo: () => {}, escapeHtml: value => String(value), requestAnimationFrame: callback => { callback(); return 1; },
     openView: () => {},
   };

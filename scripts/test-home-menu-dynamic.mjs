@@ -192,6 +192,10 @@ assert.deepEqual(refreshedIds.at(-1), [], "the scheduled refresh removes an expi
 
 const apiFunctions = [
   block(api, "applyProductFieldGroup"),
+  block(api, "productBaseFields"),
+  block(api, "sameProductFields"),
+  block(api, "stableJson"),
+  block(api, "isMainOwnerAccount"),
   block(api, "prepareStaffProductWrite"),
   block(api, "customerProductInventoryView"),
   block(api, "customerProductsValue"),
@@ -214,6 +218,7 @@ const db = {
 };
 const apiContext = vm.createContext({
   TextEncoder,
+  OWNER_IDENTIFIER: "07502342153",
   PRODUCT_PRICE_FIELDS: ["price", "discount", "discountPercent", "discountTimerEnabled", "discountEndsAt"],
   PRODUCT_INVENTORY_FIELDS: ["stock", "variants", "sizes", "colors", "colorNames"],
   PRODUCTS_KEY: "shivan_shop_products",
@@ -221,6 +226,7 @@ const apiContext = vm.createContext({
   OWNER_APPEARANCE_KEY: "shivan_shop_owner_appearance",
   OWNER_NOTIFICATION_PREFERENCES_KEY: "shivan_shop_owner_notification_preferences",
   OWNER_SMART_ALERTS_KEY: "shivan_shop_owner_alerts",
+  assignedStaffBranch: async () => "shop1",
   asJson(value, fallback = null) { try { return JSON.parse(value); } catch { return fallback; } },
   normalizeProductQrIds(products) { return products; },
   validateProductPriceDetails() {},
@@ -248,8 +254,8 @@ assert.equal(Object.hasOwn(firstDeviceProducts[0].variants[0], "stock"), false, 
 
 const staff = { role: "staff", permissions: ["products", "prices", "inventory"] };
 const previousProducts = [
-  { id: "kept-out", name: "Existing", price: 100000, isNewModel: false },
-  { id: "kept-in", name: "Existing new", price: 100000, isNewModel: true },
+  { id: "kept-out", name: "Existing", price: 100000, isNewModel: false, storeAvailability: "shop1" },
+  { id: "kept-in", name: "Existing new", price: 100000, isNewModel: true, storeAvailability: "shop1" },
 ];
 const staffEnv = { DB: { prepare() { return { bind() { return { first: async () => ({ value: JSON.stringify(previousProducts) }) }; } }; } } };
 const attemptedStaffWrite = [

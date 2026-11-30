@@ -27,6 +27,7 @@ db.exec(await migration("0001_shared_store.sql"));
 const timestamp = new Date().toISOString();
 const customerId = "customer-existing-1";
 const variantQrId = webcrypto.randomUUID();
+const shop2VariantQrId = webcrypto.randomUUID();
 const product = {
   id: 101,
   name: "Sample shirt",
@@ -43,6 +44,20 @@ const product = {
   image: "",
   images: [],
   description: "Original product description",
+};
+const shop2Product = {
+  id: 202,
+  name: "Shop 2 jacket",
+  price: 24000,
+  stock: 2,
+  variants: [{ color: "#ffffff", size: "L", stock: 2, qrId: shop2VariantQrId }],
+  sizes: ["L"],
+  colors: ["#ffffff"],
+  colorNames: ["White"],
+  category: "jackets",
+  storeAvailability: "shop2",
+  image: "",
+  images: [],
 };
 const existingOrder = {
   id: "order-existing-1",
@@ -67,7 +82,7 @@ const existingOrder = {
 db.prepare("INSERT INTO accounts (id, identifier, name, role, password_salt, password_hash, created_at) VALUES (?, ?, ?, 'customer', ?, ?, ?)")
   .run(customerId, "customer@example.com", "Existing Customer", "legacy-salt", "legacy-hash", timestamp);
 db.prepare("INSERT INTO shop_state (key, value, updated_at) VALUES (?, ?, ?)")
-  .run("shivan_shop_products", JSON.stringify([product]), timestamp);
+  .run("shivan_shop_products", JSON.stringify([product, shop2Product]), timestamp);
 db.prepare("INSERT INTO shop_state (key, value, updated_at) VALUES (?, ?, ?)")
   .run("shivan_shop_owner_alerts", JSON.stringify({ initialized: true, alerts: [] }), timestamp);
 db.prepare("INSERT INTO shop_state (key, value, updated_at) VALUES (?, ?, ?)")
@@ -78,9 +93,13 @@ db.prepare("INSERT INTO orders (id, account_id, payload, created_at, updated_at)
   .run(existingOrder.id, customerId, JSON.stringify(existingOrder), timestamp, timestamp);
 
 db.exec(await migration("0005_staff_accounts.sql"));
+db.exec(await migration("0007_owner_branch_inventory.sql"));
 assert.equal(db.prepare("SELECT COUNT(*) AS count FROM accounts WHERE id=?").get(customerId).count, 1, "the staff migration preserves existing customer accounts");
 assert.equal(db.prepare("SELECT COUNT(*) AS count FROM orders WHERE id=?").get(existingOrder.id).count, 1, "the staff migration preserves existing customer orders");
-assert.equal(db.prepare("SELECT value FROM shop_state WHERE key='shivan_shop_products'").get().value, JSON.stringify([product]), "the staff migration leaves product data unchanged");
+assert.equal(db.prepare("SELECT value FROM shop_state WHERE key='shivan_shop_products'").get().value, JSON.stringify([product, shop2Product]), "the staff migration leaves product data unchanged");
+assert.equal(db.prepare("SELECT COUNT(*) AS count FROM product_branch_inventory").get().count, 4, "Phase 1 creates one review-only row per branch and existing QR variant");
+assert.equal(db.prepare("SELECT COUNT(*) AS count FROM product_branch_inventory WHERE quantity IS NULL AND inventory_status='needs_review'").get().count, 4, "legacy aggregate stock is not guessed into either branch");
+assert.equal(db.prepare("SELECT enabled FROM owner_dashboard_flags WHERE flag='phase1'").get().enabled, 0, "the new dashboard feature flag is off by default");
 
 class MemoryD1 {
   constructor(database) { this.database = database; }
@@ -157,15 +176,39 @@ const ownerProductSync = await request("sync", { cookie: ownerSession });
 const ownerProducts = JSON.parse(ownerProductSync.data.shop.shivan_shop_products);
 assert.equal(ownerProducts[0].stock, 4, "the Main Owner receives exact aggregate inventory quantities");
 assert.equal(ownerProducts[0].variants[0].stock, 4, "the Main Owner receives exact variant inventory quantities");
+assert.equal((await request("owner-dashboard/phase1/flag")).response.status, 401, "the feature-flag API requires authentication");
+assert.equal((await request("owner-dashboard/phase1/inventory", { cookie: ownerSession })).response.status, 403, "the new dashboard is server-disabled until the Main Owner enables its flag");
+const enablePhase1 = await request("owner-dashboard/phase1/flag", { method: "PUT", cookie: ownerSession, body: { enabled: true } });
+assert.equal(enablePhase1.response.status, 200);
+const initialPhase1 = await request("owner-dashboard/phase1/inventory", { cookie: ownerSession });
+assert.equal(initialPhase1.response.status, 200, "the Main Owner can open Phase 1 after enabling its flag");
+assert.equal(initialPhase1.data.needsReview, 4, "every branch quantity remains marked for review");
+const initialBranchQuantity = initialPhase1.data.products[0].variants[0].branches.shop1;
+assert.equal(initialBranchQuantity.quantity, null, "no legacy quantity is assigned to a branch");
+const reviewedShop1 = await request("owner-dashboard/phase1/inventory", { method: "PUT", cookie: ownerSession, body: { productId: String(product.id), qrId: variantQrId, branchId: "shop1", quantity: 4, expectedUpdatedAt: initialBranchQuantity.updatedAt, requestId: webcrypto.randomUUID() } });
+assert.equal(reviewedShop1.response.status, 200, "the Main Owner can explicitly confirm a branch quantity");
+const shop2Initial = initialPhase1.data.products[0].variants[0].branches.shop2;
+const reviewedShop2 = await request("owner-dashboard/phase1/inventory", { method: "PUT", cookie: ownerSession, body: { productId: String(product.id), qrId: variantQrId, branchId: "shop2", quantity: 9, expectedUpdatedAt: shop2Initial.updatedAt, requestId: webcrypto.randomUUID() } });
+assert.equal(reviewedShop2.response.status, 200, "the Main Owner can independently confirm the second store quantity");
+assert.equal(db.prepare("SELECT value FROM shop_state WHERE key='shivan_shop_products'").get().value, JSON.stringify([product, shop2Product]), "confirming branch inventory leaves the shared customer catalog unchanged");
 
-async function createStaff(name, identifier, permissions, password = "staff-secure-password-123") {
+const customerSession = Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+const customerSessionHash = Buffer.from(await webcrypto.subtle.digest("SHA-256", new TextEncoder().encode(customerSession))).toString("base64url");
+db.prepare("INSERT INTO sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)").run(customerSessionHash, customerId, Math.floor(Date.now() / 1000) + 3600);
+assert.equal((await request("owner-dashboard/phase1/flag", { cookie: customerSession })).response.status, 403, "customers cannot read the feature flag");
+assert.equal((await request("owner-dashboard/phase1/inventory", { cookie: customerSession })).response.status, 403, "customers cannot access the new dashboard API");
+const customerCatalog = await request("sync", { cookie: customerSession });
+assertPublicInventoryRedacted(customerCatalog.data.shop.shivan_shop_products, "customer sync");
+
+async function createStaff(name, identifier, permissions, password = "staff-secure-password-123", branchId = "shop1") {
   const result = await request("staff-accounts", {
     method: "POST",
     cookie: ownerSession,
-    body: { name, identifier, permissions, password },
+    body: { name, identifier, permissions, password, branchId },
   });
   assert.equal(result.response.status, 201, `the Main Owner can create ${name}`);
   assert.equal(result.data.account.name, name);
+  assert.equal(result.data.account.assignedBranchId, branchId, "new employees receive an explicit store assignment");
   assert.deepEqual([...result.data.account.permissions].sort(), [...permissions].sort());
   assert.equal("passwordHash" in result.data.account, false, "staff account responses never expose password hashes");
   assert.equal("passwordSalt" in result.data.account, false, "staff account responses never expose password salts");
@@ -180,6 +223,7 @@ const reportStaff = await createStaff("Report Staff", "reports@example.com", ["r
 const customerInfoStaff = await createStaff("Customer Info Staff", "customer-info@example.com", ["customer_information"]);
 const notificationStaff = await createStaff("Notification Staff", "notifications@example.com", ["notifications"]);
 const unprivilegedStaff = await createStaff("Unprivileged Staff", "staff@example.com", []);
+const shop2InventoryStaff = await createStaff("Shop 2 Inventory Staff", "shop2-inventory@example.com", ["inventory"], "staff-secure-password-123", "shop2");
 
 const storedStaff = db.prepare("SELECT password_salt, password_hash FROM staff_accounts WHERE id=?").get(productStaff.id);
 assert.ok(storedStaff.password_salt && storedStaff.password_hash, "staff credentials use a stored salt and hash");
@@ -210,7 +254,7 @@ assert.doesNotMatch(JSON.stringify(productOnlyProducts), /\"stock\"\s*:/, "the p
 
 const ownerStaffList = await request("staff-accounts", { cookie: ownerSession });
 assert.equal(ownerStaffList.response.status, 200);
-assert.equal(ownerStaffList.data.accounts.length, 8);
+assert.equal(ownerStaffList.data.accounts.length, 9);
 assert.ok(ownerStaffList.data.accounts.every(account => !("passwordHash" in account) && !("passwordSalt" in account)));
 assert.equal((await request("staff-accounts", { cookie: productCookie })).response.status, 403, "staff cannot list staff accounts");
 assert.equal((await request("staff-accounts", { method: "POST", cookie: productCookie, body: { name: "Escalated", identifier: "escalated@example.com", password: "staff-secure-password-123", permissions: ["orders"], role: "owner" } })).response.status, 403, "staff cannot create accounts or grant permissions");
@@ -240,6 +284,7 @@ assert.equal(productMetadataSave.response.status, 200, "products permission allo
 assert.equal(JSON.parse(db.prepare("SELECT value FROM shop_state WHERE key='shivan_shop_products'").get().value)[0].price, 12000, "product detail edits preserve the protected price");
 assert.equal(JSON.parse(db.prepare("SELECT value FROM shop_state WHERE key='shivan_shop_products'").get().value)[0].storeAvailability, "shop1", "staff product edits cannot change the Main Owner store assignment");
 assert.equal(JSON.parse(db.prepare("SELECT value FROM shop_state WHERE key='shivan_shop_products'").get().value)[0].variants[0].stock, 4, "product detail edits preserve exact inventory when staff lack inventory permission");
+assert.deepEqual(JSON.parse(db.prepare("SELECT value FROM shop_state WHERE key='shivan_shop_products'").get().value)[1], shop2Product, "a Shop 1 employee save preserves the hidden Shop 2 product byte-for-byte");
 
 const latestProducts = JSON.parse(db.prepare("SELECT value FROM shop_state WHERE key='shivan_shop_products'").get().value);
 const priceChangeWithoutPermission = structuredClone(latestProducts);
@@ -268,23 +313,48 @@ const inventoryLogin = await request("auth/login", { method: "POST", body: { ide
 const inventoryCookie = sessionFrom(inventoryLogin.response);
 const inventoryStaffSync = await request("sync", { cookie: inventoryCookie });
 const inventoryStaffProducts = JSON.parse(inventoryStaffSync.data.shop.shivan_shop_products);
-assert.equal(inventoryStaffProducts[0].stock, 4, "inventory-authorized staff receive exact aggregate quantities");
-assert.equal(inventoryStaffProducts[0].variants[0].stock, 4, "inventory-authorized staff receive exact variant quantities");
-assert.equal((await request(`inventory/variant?qr=${encodeURIComponent(variantQrId)}`, { cookie: inventoryCookie })).response.status, 200, "inventory permission allows shared variant reads");
+assertPublicInventoryRedacted(inventoryStaffProducts, "assigned inventory staff sync");
+assert.equal(inventoryStaffProducts.length, 1, "inventory staff see catalog items assigned to their store");
+assert.equal((await request("owner-dashboard/phase1/flag", { cookie: inventoryCookie })).response.status, 403, "inventory staff cannot access the Main Owner feature flag");
+assert.equal((await request("owner-dashboard/phase1/inventory", { cookie: inventoryCookie })).response.status, 403, "inventory staff cannot access the Main Owner review dashboard");
+const shop1Variant = await request(`inventory/variant?qr=${encodeURIComponent(variantQrId)}`, { cookie: inventoryCookie });
+assert.equal(shop1Variant.response.status, 200, "inventory permission allows a reviewed variant in the assigned store");
+assert.equal(shop1Variant.data.variant.stock, 4, "assigned employees see only the explicitly confirmed store quantity");
+assert.equal(shop1Variant.data.variant.branchId, "shop1");
+assert.equal((await request(`inventory/variant?qr=${encodeURIComponent(variantQrId)}&branchId=shop2`, { cookie: inventoryCookie })).response.status, 403, "employees cannot query another store's inventory");
 assert.equal((await request("push/config", { cookie: inventoryCookie })).response.status, 403, "inventory permission does not grant Owner push access");
 assert.equal((await request("customer-push/config", { cookie: inventoryCookie })).response.status, 403, "staff cannot use customer notification endpoints");
+const inventoryOperationId = webcrypto.randomUUID();
 const inventoryAdjustment = await request("inventory/adjust", {
   method: "POST",
   cookie: inventoryCookie,
-  body: { qrId: variantQrId, action: "restock", quantity: 2, operationId: webcrypto.randomUUID() },
+  body: { qrId: variantQrId, action: "restock", quantity: 2, operationId: inventoryOperationId },
 });
-assert.equal(inventoryAdjustment.response.status, 200, "inventory permission allows validated stock adjustments");
+assert.equal(inventoryAdjustment.response.status, 200, `inventory permission allows validated stock adjustments in its assigned store: ${JSON.stringify(inventoryAdjustment.data)}`);
 assert.equal(inventoryAdjustment.data.variant.stock, 6);
+assert.equal(inventoryAdjustment.data.variant.branchId, "shop1");
+const duplicateInventoryAdjustment = await request("inventory/adjust", { method: "POST", cookie: inventoryCookie, body: { qrId: variantQrId, action: "restock", quantity: 2, operationId: inventoryOperationId } });
+assert.equal(duplicateInventoryAdjustment.response.status, 200);
+assert.equal(duplicateInventoryAdjustment.data.duplicate, true, "replayed inventory operations do not add stock twice");
+assert.equal(db.prepare("SELECT quantity FROM product_branch_inventory WHERE product_id=? AND branch_id='shop1' AND variant_qr_id=?").get(String(product.id), variantQrId).quantity, 6);
+assert.equal(db.prepare("SELECT quantity FROM product_branch_inventory WHERE product_id=? AND branch_id='shop2' AND variant_qr_id=?").get(String(product.id), variantQrId).quantity, 9, "an adjustment at Shop 1 leaves Shop 2 inventory unchanged");
+assert.equal(JSON.parse(db.prepare("SELECT value FROM shop_state WHERE key='shivan_shop_products'").get().value)[0].variants[0].stock, 4, "branch adjustments do not modify legacy shared stock");
+assert.equal((await request("inventory/adjust", { method: "POST", cookie: inventoryCookie, body: { qrId: variantQrId, action: "sale", quantity: 7, operationId: webcrypto.randomUUID() } })).response.status, 409, "a branch sale cannot reduce inventory below zero");
 const inventoryStaffSyncAfterAdjustment = await request("sync", { cookie: inventoryCookie });
 const inventoryStaffProductsAfterAdjustment = JSON.parse(inventoryStaffSyncAfterAdjustment.data.shop.shivan_shop_products);
-assert.equal(inventoryStaffProductsAfterAdjustment[0].stock, 6, "inventory-authorized staff can still view the updated aggregate quantity");
-assert.equal(inventoryStaffProductsAfterAdjustment[0].variants[0].stock, 6, "inventory-authorized staff can still view the updated variant quantity");
+assertPublicInventoryRedacted(inventoryStaffProductsAfterAdjustment, "assigned inventory staff sync after adjustment");
 assert.equal(db.prepare("SELECT COUNT(*) AS count FROM staff_state WHERE staff_id=?").get(inventoryStaff.id).count, 1, "inventory idempotency state is stored separately from customer state");
+const branchAudit = db.prepare("SELECT actor_id, actor_role, action, branch_id, product_id, variant_qr_id, quantity_delta FROM owner_activity_log WHERE action='branch_inventory.restock'").get();
+assert.deepEqual({ ...branchAudit }, { actor_id: inventoryStaff.id, actor_role: "employee", action: "branch_inventory.restock", branch_id: "shop1", product_id: String(product.id), variant_qr_id: variantQrId, quantity_delta: 2 }, "employee inventory changes are attributed to the employee and assigned branch");
+const shop2Login = await request("auth/login", { method: "POST", body: { identifier: "shop2-inventory@example.com", password: "staff-secure-password-123" } });
+const shop2Cookie = sessionFrom(shop2Login.response);
+const shop2Catalog = JSON.parse((await request("sync", { cookie: shop2Cookie })).data.shop.shivan_shop_products);
+assert.equal(shop2Catalog.length, 1, "Shop 2 employees see only products assigned to their store");
+assert.equal(String(shop2Catalog[0].id), String(shop2Product.id));
+assert.equal((await request(`inventory/variant?qr=${encodeURIComponent(variantQrId)}`, { cookie: shop2Cookie })).response.status, 404, "Shop 2 employees cannot read a Shop 1 product QR");
+const shop2ReviewRequired = await request(`inventory/variant?qr=${encodeURIComponent(shop2VariantQrId)}`, { cookie: shop2Cookie });
+assert.equal(shop2ReviewRequired.response.status, 409, "Shop 2 inventory stays unavailable until the Main Owner explicitly reviews its quantity");
+assert.equal(shop2ReviewRequired.data.code, "BRANCH_INVENTORY_NEEDS_REVIEW");
 
 const orderLogin = await request("auth/login", { method: "POST", body: { identifier: "orders@example.com", password: "staff-secure-password-123" } });
 const orderCookie = sessionFrom(orderLogin.response);
@@ -380,5 +450,5 @@ assert.match(html, /@media\(max-width:620px\)\{\.owner-staff-permissions\{grid-t
 assert.match(html, /if\(route==="products"\)return staffHasPermission\("products"\)\|\|staffHasPermission\("prices"\);/, "staff product routes are scoped by their assigned permissions");
 assert.match(apiSource, /Only the Main Owner can manage staff accounts and permissions/, "the account management API is Main Owner-only");
 
-console.log("PASS staff account creation, authentication, scoped permissions, Owner-only controls, session revocation, and migration preservation");
+console.log("PASS Phase 1 migration preservation, Main Owner gating, customer/staff isolation, explicit branch quantities, idempotent inventory updates, activity logging, and existing staff permissions");
 db.close();

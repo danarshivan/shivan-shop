@@ -246,6 +246,7 @@ class MemoryD1 {
   accounts = new Map();
   sessions = new Map();
   orders = new Map();
+  ownerActivityLog = [];
   failNextProductWrite = false;
   failNextProductResult = false;
   failNextShopResult = false;
@@ -265,6 +266,8 @@ class MemoryD1 {
 
   async batch(statements) {
     const previousShop = new Map(this.shop);
+    const previousOrders = new Map([...this.orders].map(([id, order]) => [id, { ...order }]));
+    const previousActivity = [...this.ownerActivityLog];
     const results = [];
     try {
       for (const statement of statements) {
@@ -272,11 +275,15 @@ class MemoryD1 {
         results.push(result);
         if (result?.success !== true) {
           this.shop = previousShop;
+          this.orders = previousOrders;
+          this.ownerActivityLog = previousActivity;
           break;
         }
       }
     } catch (exception) {
       this.shop = previousShop;
+      this.orders = previousOrders;
+      this.ownerActivityLog = previousActivity;
       throw exception;
     }
     return results;
@@ -333,6 +340,11 @@ class MemoryD1 {
   }
 
   async run(sql, values) {
+    if (sql.includes("INSERT INTO owner_activity_log")) {
+      const [id, requestId, actorId, actorRole, action, branchId, productId, variantQrId, quantityDelta, detailsJson, createdAt] = values;
+      this.ownerActivityLog.push({ id, requestId, actorId, actorRole, action, branchId, productId, variantQrId, quantityDelta, detailsJson, createdAt });
+      return { success: true, meta: { changes: 1 } };
+    }
     if (sql.includes("UPDATE orders SET payload=json_set")) {
       const [status, id, priorPayload] = values;
       if (this.failNextOrderWrite) { this.failNextOrderWrite = false; throw new Error("Simulated D1 order status write failure"); }
@@ -514,6 +526,7 @@ const nextOrderPayloadBefore = DB.orders.get(nextOrderId).payload;
 const untouchedOrderPayloadBefore = DB.orders.get(nextOrderUntouched.id).payload;
 const advanceToProcessing = await nextOrderRequest(nextOrderId, "لە چاوەڕوانی");
 assert.equal(advanceToProcessing.status, 200, "the Owner can advance a saved new order through the existing D1 API");
+assert.equal(DB.ownerActivityLog.at(-1)?.action, "order.status.changed", "the successful Owner order change is recorded in the new activity log");
 assert.deepEqual(await advanceToProcessing.json(), { ok: true, persisted: true, orderId: nextOrderId, status: "پێچرا" });
 const processingOrder = JSON.parse(DB.orders.get(nextOrderId).payload);
 assert.equal(processingOrder.status, "پێچرا", "New advances to Processing");

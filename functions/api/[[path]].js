@@ -619,6 +619,37 @@ function isMainOwnerAccount(account) {
   return account?.role === "owner" && String(account.identifier || "").trim().toLowerCase() === OWNER_IDENTIFIER;
 }
 
+const STORE_BRANCH_IDS = new Set(["shop1", "shop2"]);
+
+function normalizeStoreBranchId(value) {
+  const branchId = String(value || "").trim();
+  return STORE_BRANCH_IDS.has(branchId) ? branchId : "";
+}
+
+async function assignedStaffBranch(env, staffId) {
+  const row = await env.DB.prepare("SELECT branch_id FROM staff_store_assignments WHERE staff_id=?").bind(String(staffId || "")).first();
+  return normalizeStoreBranchId(row?.branch_id) || "";
+}
+
+function activityLogStatement(env, actor, action, details = {}) {
+  const actorRole = actor?.role === "staff" ? "employee" : actor?.role === "owner" ? "owner" : "";
+  if (!actorRole || !actor?.id) throw new TypeError("An authenticated store actor is required for activity logging.");
+  const branchId = normalizeStoreBranchId(details.branchId) || null;
+  const requestId = typeof details.requestId === "string" && details.requestId.length <= 100 ? details.requestId : null;
+  const onlyIfChanged = details.onlyIfChanged === true;
+  const safeDetails = { ...details };
+  delete safeDetails.branchId;
+  delete safeDetails.requestId;
+  delete safeDetails.onlyIfChanged;
+  const detailsJson = JSON.stringify(safeDetails);
+  if (detailsJson.length > 2000) throw new RangeError("Activity log details are too large.");
+  const sql = onlyIfChanged
+    ? "INSERT INTO owner_activity_log (id, request_id, actor_id, actor_role, action, branch_id, product_id, variant_qr_id, quantity_delta, details_json, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes()=1"
+    : "INSERT INTO owner_activity_log (id, request_id, actor_id, actor_role, action, branch_id, product_id, variant_qr_id, quantity_delta, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+  return env.DB.prepare(sql)
+    .bind(crypto.randomUUID(), requestId, String(actor.id), actorRole, String(action).slice(0, 80), branchId, details.productId == null ? null : String(details.productId).slice(0, 120), details.variantQrId == null ? null : String(details.variantQrId).slice(0, 80), Number.isSafeInteger(details.quantityDelta) ? details.quantityDelta : null, detailsJson, now());
+}
+
 function staffHasPermission(account, permission) {
   return account?.role === "owner" || account?.role === "staff" && Array.isArray(account.permissions) && account.permissions.includes(permission);
 }
@@ -776,10 +807,21 @@ async function getShopState(env, account = null) {
   // catalog records reference R2-backed URLs instead of embedding image bytes.
   const result = await env.DB.prepare("SELECT key, value FROM shop_state WHERE key < 'media:' OR key >= 'media;'").all();
   const includeOwnerPrivate = account?.role === "owner";
-  const canSeeExactInventory = staffHasPermission(account, "inventory");
+  // The shared legacy quantity is not a branch quantity. Only the Main Owner
+  // may see it; assigned employees use the branch-scoped inventory endpoints.
+  const canSeeExactInventory = isMainOwnerAccount(account);
+  const employeeBranchId = account?.role === "staff" ? await assignedStaffBranch(env, account.id) : "";
   return Object.fromEntries((result.results || [])
     .filter(row => includeOwnerPrivate || !["shivan_shop_owner_alerts", OWNER_NOTIFICATION_PREFERENCES_KEY].includes(row.key))
-    .map(row => [row.key, row.key === PRODUCTS_KEY && !canSeeExactInventory ? customerProductsValue(row.value) : row.value]));
+    .map(row => {
+      if (row.key !== PRODUCTS_KEY) return [row.key, row.value];
+      if (account?.role === "staff") {
+        const saved = asJson(row.value, []);
+        const scoped = Array.isArray(saved) && employeeBranchId ? saved.filter(product => product?.storeAvailability === employeeBranchId || product?.storeAvailability === "both") : [];
+        return [row.key, customerProductsValue(JSON.stringify(scoped))];
+      }
+      return [row.key, !canSeeExactInventory ? customerProductsValue(row.value) : row.value];
+    }));
 }
 
 function mediaExtension(type) {
@@ -1199,7 +1241,7 @@ function validateOwnerCategoryNames(value) {
     seen.add(key);
   }
 }
-async function saveShopValue(env, key, rawValue, requestId = "") {
+async function saveShopValue(env, key, rawValue, requestId = "", actor = null) {
   if (!SHOP_KEYS.has(key)) throw new Error("Unsupported shop data key.");
   let value = String(rawValue ?? "");
   if (key === OWNER_NOTIFICATION_PREFERENCES_KEY) value = JSON.stringify(normalizeOwnerNotificationPreferences(asJson(value, null)));
@@ -1258,8 +1300,22 @@ async function saveShopValue(env, key, rawValue, requestId = "") {
     payloadBytes: new TextEncoder().encode(value).byteLength,
     productCount: key === "shivan_shop_products" ? (asJson(value, []).length || 0) : 0,
   });
-  const result = await env.DB.prepare("INSERT INTO shop_state (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at")
-    .bind(key, value, now()).run();
+  const timestamp = now();
+  const saveStatement = env.DB.prepare("INSERT INTO shop_state (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at")
+    .bind(key, value, timestamp);
+  let result;
+  if (actor?.role === "staff") {
+    const branchId = await assignedStaffBranch(env, actor.id);
+    if (!branchId) throw new Error("The Main Owner must assign an employee to a store before they can make changes.");
+    const scopedSave = env.DB.prepare("INSERT INTO shop_state (key, value, updated_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM staff_store_assignments WHERE staff_id=? AND branch_id=?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at")
+      .bind(key, value, timestamp, actor.id, branchId);
+    result = await env.DB.batch([scopedSave, activityLogStatement(env, actor, "employee.shop_data.updated", { branchId, details: { key }, onlyIfChanged: true })]);
+    if (Number(result?.[0]?.meta?.changes) !== 1 || Number(result?.[1]?.meta?.changes) !== 1) {
+      const scopedError = new Error("The Main Owner must assign your store before you can make changes.");
+      scopedError.code = "STAFF_BRANCH_ASSIGNMENT_REQUIRED";
+      throw scopedError;
+    }
+  } else result = await saveStatement.run();
   requireD1WriteSuccess(result, "Shop data storage");
   logOwnerSave("shop.data.d1_write_confirmed", requestId, { payloadBytes: new TextEncoder().encode(value).byteLength, d1Success: true });
   return value;
@@ -1273,7 +1329,7 @@ function requireOwnerRole(account) {
 
 function requireOwner(account) {
   if (!account) return error("Sign in with the store owner account to manage inventory.", 401);
-  if (!staffHasPermission(account, "inventory")) return error("Inventory permission is required to manage stock.", 403);
+  if (!isMainOwnerAccount(account) && !(account.role === "staff" && staffHasPermission(account, "inventory"))) return error("Inventory permission is required to manage stock.", 403);
   return null;
 }
 
@@ -1290,6 +1346,44 @@ function inventoryVariantView(match) {
     size: String(variant.size || ""),
     stock: Math.max(0, Math.floor(Number(variant.stock) || 0)),
   };
+}
+
+function branchInventoryVariantView(match, branchRow) {
+  if (!match || branchRow?.inventory_status !== "confirmed" || !Number.isSafeInteger(Number(branchRow.quantity))) return null;
+  return { ...inventoryVariantView(match), stock: Number(branchRow.quantity), branchId: String(branchRow.branch_id), inventoryStatus: "confirmed" };
+}
+
+async function adjustAssignedBranchInventory(env, account, match, branchRow, qrId, action, quantity, operationId, operationKey) {
+  const stock = Number(branchRow?.quantity);
+  if (branchRow?.inventory_status !== "confirmed" || !Number.isSafeInteger(stock) || stock < 0) return json({ error: "The Main Owner must confirm this branch quantity before an employee can change it.", code: "BRANCH_INVENTORY_NEEDS_REVIEW" }, 409);
+  if (action === "sale" && quantity > stock) return error(stock === 0 ? "This branch variant is out of stock." : "There is not enough stock in your assigned branch.", 409);
+  if (action === "restock" && stock + quantity > 1000000) return error("The resulting branch stock is above the supported limit.", 400);
+  const nextStock = action === "sale" ? stock - quantity : stock + quantity;
+  const branchId = String(branchRow.branch_id);
+  const timestamp = now();
+  const pendingToken = `pending:${crypto.randomUUID()}`;
+  const resultVariant = { ...inventoryVariantView(match), stock: nextStock, branchId, inventoryStatus: "confirmed" };
+  const completedValue = JSON.stringify({ state: "complete", action, quantity, variant: resultVariant, branchId, completedAt: timestamp });
+  const statements = [
+    env.DB.prepare("INSERT INTO staff_state (staff_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(staff_id, key) DO NOTHING").bind(account.id, operationKey, pendingToken, timestamp),
+    env.DB.prepare("UPDATE product_branch_inventory SET quantity=?, updated_by=?, updated_at=? WHERE product_id=? AND branch_id=? AND variant_qr_id=? AND quantity=? AND inventory_status='confirmed' AND EXISTS (SELECT 1 FROM staff_store_assignments WHERE staff_id=? AND branch_id=?)")
+      .bind(nextStock, account.id, timestamp, String(match.product.id), branchId, qrId, stock, account.id, branchId),
+    env.DB.prepare("UPDATE staff_state SET value=?, updated_at=? WHERE staff_id=? AND key=? AND value=? AND changes()=1")
+      .bind(completedValue, timestamp, account.id, operationKey, pendingToken),
+    activityLogStatement(env, account, `branch_inventory.${action}`, { branchId, productId: String(match.product.id), variantQrId: qrId, quantityDelta: action === "sale" ? -quantity : quantity, requestId: operationId, onlyIfChanged: true }),
+    env.DB.prepare("DELETE FROM staff_state WHERE staff_id=? AND key=? AND value=?").bind(account.id, operationKey, pendingToken),
+  ];
+  let results;
+  try { results = await env.DB.batch(statements); requireD1WriteSuccess(results, "Branch inventory adjustment"); }
+  catch { return error("The assigned branch inventory could not confirm this change. Refresh before retrying.", 503); }
+  if (Number(results?.[0]?.meta?.changes) !== 1) {
+    const raced = await env.DB.prepare("SELECT value FROM staff_state WHERE staff_id=? AND key=?").bind(account.id, operationKey).first();
+    const saved = asJson(raced?.value, {});
+    if (saved.state === "complete" && saved.branchId === branchId) return json({ ok: true, duplicate: true, variant: saved.variant, action: saved.action, quantity: saved.quantity });
+    return error("This inventory operation was already used or your store assignment changed. Refresh and try again.", 409);
+  }
+  if (Number(results?.[1]?.meta?.changes) !== 1 || Number(results?.[2]?.meta?.changes) !== 1 || Number(results?.[3]?.meta?.changes) !== 1) return error("The branch stock change could not be confirmed. Refresh the inventory before retrying.", 409);
+  return json({ ok: true, duplicate: false, variant: resultVariant, action, quantity, branchId });
 }
 
 function posSaleView(row) {
@@ -1436,6 +1530,7 @@ async function handleInventory(request, env, account, route) {
   if (request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return error("Cross-origin inventory changes are not allowed.", 403);
 
   if (route === "inventory/qr/ensure" && request.method === "POST") {
+    if (!isMainOwnerAccount(account)) return error("Only the Main Owner can prepare QR codes for shared products.", 403);
     const row = await env.DB.prepare("SELECT value FROM shop_state WHERE key=?").bind(PRODUCTS_KEY).first();
     if (typeof row?.value !== "string") return json({ ok: true, changed: false, products: [] });
     const previous = asJson(row.value, null);
@@ -1461,6 +1556,18 @@ async function handleInventory(request, env, account, route) {
     const products = asJson(row?.value, []);
     const match = Array.isArray(products) ? findVariantByQrId(products, qrId) : null;
     if (!match) return error("This product variant was not found in the shared inventory.", 404);
+    if (account.role === "staff") {
+      const branchId = await assignedStaffBranch(env, account.id);
+      if (!branchId) return error("The Main Owner must assign your store before you can access branch inventory.", 403);
+      if (match.product.storeAvailability !== branchId && match.product.storeAvailability !== "both") return error("This product is not assigned to your store.", 404);
+      const requestedBranch = url.searchParams.get("branchId");
+      if (requestedBranch && normalizeStoreBranchId(requestedBranch) !== branchId) return error("You can only access inventory for your assigned store.", 403);
+      const branchRow = await env.DB.prepare("SELECT branch_id, quantity, inventory_status FROM product_branch_inventory WHERE product_id=? AND branch_id=? AND variant_qr_id=?")
+        .bind(String(match.product.id), branchId, qrId).first();
+      const variant = branchInventoryVariantView(match, branchRow);
+      if (!variant) return json({ error: "The Main Owner must review this branch quantity before it can be used.", code: "BRANCH_INVENTORY_NEEDS_REVIEW", branchId }, 409);
+      return json({ ok: true, variant }, 200, { "Cache-Control": "private, no-store" });
+    }
     return json({ ok: true, variant: inventoryVariantView(match) });
   }
 
@@ -1472,6 +1579,10 @@ async function handleInventory(request, env, account, route) {
       : await env.DB.prepare("SELECT value FROM user_state WHERE account_id=? AND key=?").bind(account.id, `${INVENTORY_OPERATION_PREFIX}${operationId}`).first();
     if (!row) return json({ ok: true, found: false });
     const operation = asJson(row.value, {});
+    if (account.role === "staff") {
+      const branchId = await assignedStaffBranch(env, account.id);
+      if (!branchId || operation.branchId !== branchId) return error("This inventory operation is outside your assigned store.", 403);
+    }
     if (operation.state !== "complete") return json({ ok: true, found: true, pending: true }, 202);
     return json({ ok: true, found: true, pending: false, operation });
   }
@@ -1487,10 +1598,15 @@ async function handleInventory(request, env, account, route) {
     const operationKey = `${INVENTORY_OPERATION_PREFIX}${operationId}`;
     const operationTable = account.role === "staff" ? "staff_state" : "user_state";
     const operationOwnerColumn = account.role === "staff" ? "staff_id" : "account_id";
+    const staffBranchId = account.role === "staff" ? await assignedStaffBranch(env, account.id) : "";
+    if (account.role === "staff" && !staffBranchId) return error("The Main Owner must assign your store before you can change branch inventory.", 403);
     const previousOperation = await env.DB.prepare(`SELECT value FROM ${operationTable} WHERE ${operationOwnerColumn}=? AND key=?`).bind(account.id, operationKey).first();
     if (previousOperation) {
       const saved = asJson(previousOperation.value, {});
-      if (saved.state === "complete") return json({ ok: true, duplicate: true, variant: saved.variant, action: saved.action, quantity: saved.quantity });
+      if (saved.state === "complete") {
+        if (account.role === "staff" && saved.branchId !== staffBranchId) return error("This inventory operation is outside your assigned store.", 403);
+        return json({ ok: true, duplicate: true, variant: saved.variant, action: saved.action, quantity: saved.quantity });
+      }
       return error("This inventory change is already being processed. Wait briefly, then scan again.", 409);
     }
 
@@ -1499,6 +1615,13 @@ async function handleInventory(request, env, account, route) {
     if (!Array.isArray(products)) return error("Shared inventory is unavailable.", 503);
     const match = findVariantByQrId(products, qrId);
     if (!match) return error("This product variant was not found in the shared inventory.", 404);
+    if (account.role === "staff") {
+      if (match.product.storeAvailability !== staffBranchId && match.product.storeAvailability !== "both") return error("This product is not assigned to your store.", 404);
+      const branchRow = await env.DB.prepare("SELECT branch_id, quantity, inventory_status FROM product_branch_inventory WHERE product_id=? AND branch_id=? AND variant_qr_id=?")
+        .bind(String(match.product.id), staffBranchId, qrId).first();
+      if (!branchInventoryVariantView(match, branchRow)) return json({ error: "The Main Owner must review this branch quantity before it can be changed.", code: "BRANCH_INVENTORY_NEEDS_REVIEW", branchId: staffBranchId }, 409);
+      return adjustAssignedBranchInventory(env, account, match, branchRow, qrId, action, quantity, operationId, operationKey);
+    }
     const stock = Math.max(0, Math.floor(Number(match.variant.stock) || 0));
     if (action === "sale" && quantity > stock) return error(stock === 0 ? "This variant is out of stock." : "There is not enough stock for that sale.", 409);
     if (action === "restock" && stock + quantity > 1000000) return error("The resulting stock is above the supported limit.", 400);
@@ -1516,6 +1639,7 @@ async function handleInventory(request, env, account, route) {
         .bind(nextProductsValue, now(), PRODUCTS_KEY, productRow.value, account.id, operationKey, pendingToken),
       env.DB.prepare(`UPDATE ${operationTable} SET value=?, updated_at=? WHERE ${operationOwnerColumn}=? AND key=? AND value=? AND EXISTS (SELECT 1 FROM shop_state WHERE key=? AND value=?)`)
         .bind(completedValue, now(), account.id, operationKey, pendingToken, PRODUCTS_KEY, nextProductsValue),
+      activityLogStatement(env, account, `legacy_inventory.${action}`, { productId: String(match.product.id), variantQrId: qrId, quantityDelta: action === "sale" ? -quantity : quantity, requestId: operationId, onlyIfChanged: true }),
       env.DB.prepare(`DELETE FROM ${operationTable} WHERE ${operationOwnerColumn}=? AND key=? AND value=?`)
         .bind(account.id, operationKey, pendingToken),
     ];
@@ -1532,7 +1656,7 @@ async function handleInventory(request, env, account, route) {
       if (saved.state === "complete") return json({ ok: true, duplicate: true, variant: saved.variant, action: saved.action, quantity: saved.quantity });
       return error("Inventory changed on another device. Refresh the variant and try again.", 409);
     }
-    if (Number(results?.[1]?.meta?.changes) !== 1 || Number(results?.[2]?.meta?.changes) !== 1) return error("The stock change could not be confirmed. Refresh the inventory before retrying.", 503);
+    if (Number(results?.[1]?.meta?.changes) !== 1 || Number(results?.[2]?.meta?.changes) !== 1 || Number(results?.[3]?.meta?.changes) !== 1) return error("The stock change could not be confirmed. Refresh the inventory before retrying.", 503);
     await broadcastSync(env);
     await syncCurrentOwnerPushProducts(env, String(account.id));
     return json({ ok: true, duplicate: false, variant: resultVariant, action, quantity });
@@ -1554,12 +1678,12 @@ function accountView(row) {
 }
 
 async function staffAccountList(env) {
-  const result = await env.DB.prepare("SELECT a.id, a.identifier, a.name, a.disabled, a.created_at, a.updated_at, p.permission FROM staff_accounts a LEFT JOIN staff_account_permissions p ON p.staff_id=a.id ORDER BY a.created_at DESC, a.id").all();
+  const result = await env.DB.prepare("SELECT a.id, a.identifier, a.name, a.disabled, a.created_at, a.updated_at, p.permission, x.branch_id FROM staff_accounts a LEFT JOIN staff_account_permissions p ON p.staff_id=a.id LEFT JOIN staff_store_assignments x ON x.staff_id=a.id ORDER BY a.created_at DESC, a.id").all();
   const accounts = new Map();
   for (const row of result.results || []) {
     let account = accounts.get(row.id);
     if (!account) {
-      account = { id: row.id, identifier: row.identifier, name: row.name, disabled: Number(row.disabled) === 1, createdAt: row.created_at, updatedAt: row.updated_at, permissions: [] };
+      account = { id: row.id, identifier: row.identifier, name: row.name, disabled: Number(row.disabled) === 1, createdAt: row.created_at, updatedAt: row.updated_at, assignedBranchId: normalizeStoreBranchId(row.branch_id) || null, permissions: [] };
       accounts.set(row.id, account);
     }
     if (STAFF_PERMISSION_KEYS.includes(row.permission) && !account.permissions.includes(row.permission)) account.permissions.push(row.permission);
@@ -1568,9 +1692,104 @@ async function staffAccountList(env) {
 }
 
 async function staffAccountById(env, id) {
-  const row = await env.DB.prepare("SELECT id, identifier, name, disabled, created_at, updated_at FROM staff_accounts WHERE id=?").bind(id).first();
+  const row = await env.DB.prepare("SELECT a.id, a.identifier, a.name, a.disabled, a.created_at, a.updated_at, x.branch_id FROM staff_accounts a LEFT JOIN staff_store_assignments x ON x.staff_id=a.id WHERE a.id=?").bind(id).first();
   if (!row) return null;
-  return { id: row.id, identifier: row.identifier, name: row.name, disabled: Number(row.disabled) === 1, createdAt: row.created_at, updatedAt: row.updated_at, permissions: await staffPermissionsFor(env, id) };
+  return { id: row.id, identifier: row.identifier, name: row.name, disabled: Number(row.disabled) === 1, createdAt: row.created_at, updatedAt: row.updated_at, assignedBranchId: normalizeStoreBranchId(row.branch_id) || null, permissions: await staffPermissionsFor(env, id) };
+}
+
+async function phase1DashboardEnabled(env) {
+  const row = await env.DB.prepare("SELECT enabled FROM owner_dashboard_flags WHERE flag=?").bind("phase1").first();
+  return Number(row?.enabled) === 1;
+}
+
+function phase1InventoryKey(productId, qrId, branchId) {
+  return JSON.stringify([String(productId || ""), String(qrId || "").toLowerCase(), String(branchId || "")]);
+}
+
+async function handleOwnerDashboardPhase1(request, env, account, route) {
+  if (!account) return error("Sign in with the Main Owner account to continue.", 401);
+  if (!isMainOwnerAccount(account)) return error("Only the Main Owner can access the Phase 1 dashboard.", 403);
+  const url = new URL(request.url);
+
+  if (route === "owner-dashboard/phase1/flag" && request.method === "GET") {
+    return json({ enabled: await phase1DashboardEnabled(env) }, 200, { "Cache-Control": "private, no-store" });
+  }
+  if (route === "owner-dashboard/phase1/flag" && request.method === "PUT") {
+    const body = await request.json().catch(() => null);
+    if (typeof body?.enabled !== "boolean" || Object.keys(body).some(key => key !== "enabled")) return error("Choose whether the Phase 1 dashboard is enabled.");
+    const enabled = body.enabled ? 1 : 0;
+    const timestamp = now();
+    const statements = [
+      env.DB.prepare("INSERT INTO owner_dashboard_flags (flag, enabled, updated_by, updated_at) VALUES ('phase1', ?, ?, ?) ON CONFLICT(flag) DO UPDATE SET enabled=excluded.enabled, updated_by=excluded.updated_by, updated_at=excluded.updated_at").bind(enabled, account.id, timestamp),
+      activityLogStatement(env, account, enabled ? "phase1_dashboard.enabled" : "phase1_dashboard.disabled", { details: { enabled: Boolean(enabled) } }),
+    ];
+    try { requireD1WriteSuccess(await env.DB.batch(statements), "Phase 1 dashboard feature flag"); }
+    catch { return error("The Phase 1 dashboard setting could not be saved.", 503); }
+    return json({ ok: true, enabled: Boolean(enabled) }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (!await phase1DashboardEnabled(env)) return error("The Phase 1 dashboard is disabled. Enable it from the Main Owner dashboard first.", 403);
+
+  if (route === "owner-dashboard/phase1/activity" && request.method === "GET") {
+    const result = await env.DB.prepare("SELECT l.id, l.actor_id, l.actor_role, l.action, l.branch_id, l.product_id, l.variant_qr_id, l.quantity_delta, l.details_json, l.created_at, COALESCE(a.name, s.name, 'Account') AS actor_name FROM owner_activity_log l LEFT JOIN accounts a ON a.id=l.actor_id LEFT JOIN staff_accounts s ON s.id=l.actor_id ORDER BY l.created_at DESC, l.id DESC LIMIT 100").all();
+    return json({ events: (result.results || []).map(row => ({ id: row.id, actorId: row.actor_id, actorRole: row.actor_role, actorName: row.actor_name, action: row.action, branchId: row.branch_id, productId: row.product_id, variantQrId: row.variant_qr_id, quantityDelta: row.quantity_delta == null ? null : Number(row.quantity_delta), details: asJson(row.details_json, {}), createdAt: row.created_at })) }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/phase1/inventory" && request.method === "GET") {
+    const row = await env.DB.prepare("SELECT value FROM shop_state WHERE key=?").bind(PRODUCTS_KEY).first();
+    const products = asJson(row?.value, null);
+    if (!Array.isArray(products)) return error("The shared product catalog is unavailable.", 503);
+    const stored = await env.DB.prepare("SELECT product_id, branch_id, variant_qr_id, color, size, quantity, inventory_status, updated_at FROM product_branch_inventory ORDER BY product_id, variant_qr_id, branch_id").all();
+    const inventory = new Map((stored.results || []).map(item => [phase1InventoryKey(item.product_id, item.variant_qr_id, item.branch_id), item]));
+    let needsReview = 0;
+    const catalog = products.map(product => ({
+      id: String(product?.id ?? ""),
+      name: String(product?.name || product?.names?.en || "Product"),
+      image: String(product?.image || product?.images?.[0] || ""),
+      variants: (Array.isArray(product?.variants) ? product.variants : []).map(variant => {
+        const qrId = String(variant?.qrId || "").toLowerCase();
+        const branches = Object.fromEntries(["shop1", "shop2"].map(branchId => {
+          const saved = inventory.get(phase1InventoryKey(product.id, qrId, branchId));
+          const inventoryStatus = saved?.inventory_status === "confirmed" ? "confirmed" : "needs_review";
+          if (inventoryStatus !== "confirmed") needsReview++;
+          return [branchId, { quantity: inventoryStatus === "confirmed" ? Number(saved.quantity) : null, inventoryStatus, updatedAt: String(saved?.updated_at || "") }];
+        }));
+        return { qrId, color: String(variant?.color || ""), size: String(variant?.size || ""), legacySharedStock: Math.max(0, Math.floor(Number(variant?.stock) || 0)), branches };
+      }),
+    }));
+    return json({ branches: [{ id: "shop1", name: "Shivan Shop 1" }, { id: "shop2", name: "Shivan Shop 2" }], needsReview, products: catalog }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/phase1/inventory" && request.method === "PUT") {
+    const body = await request.json().catch(() => null);
+    const productId = String(body?.productId || "").trim();
+    const qrId = parseInventoryQrId(body?.qrId);
+    const branchId = normalizeStoreBranchId(body?.branchId);
+    const quantity = Number(body?.quantity);
+    const expectedUpdatedAt = String(body?.expectedUpdatedAt || "");
+    const requestId = String(body?.requestId || "").toLowerCase();
+    if (!productId || productId.length > 120 || !qrId || !branchId || !Number.isSafeInteger(quantity) || quantity < 0 || quantity > 1000000 || expectedUpdatedAt.length > 40 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId)) return error("Choose a valid product variant, store, quantity, and current inventory revision.");
+    if (Object.keys(body || {}).some(key => !["productId", "qrId", "branchId", "quantity", "expectedUpdatedAt", "requestId"].includes(key))) return error("Only reviewed branch quantities can be saved here.");
+    const productRow = await env.DB.prepare("SELECT value FROM shop_state WHERE key=?").bind(PRODUCTS_KEY).first();
+    const products = asJson(productRow?.value, []);
+    const match = Array.isArray(products) ? findVariantByQrId(products, qrId) : null;
+    if (!match || String(match.product?.id ?? "") !== productId) return error("That product variant no longer matches the saved catalog.", 409);
+    const timestamp = now();
+    const update = expectedUpdatedAt
+      ? env.DB.prepare("UPDATE product_branch_inventory SET quantity=?, inventory_status='confirmed', updated_by=?, updated_at=? WHERE product_id=? AND branch_id=? AND variant_qr_id=? AND updated_at=?")
+        .bind(quantity, account.id, timestamp, productId, branchId, qrId, expectedUpdatedAt)
+      : env.DB.prepare("INSERT INTO product_branch_inventory (product_id, branch_id, variant_qr_id, color, size, quantity, inventory_status, created_at, updated_at, updated_by) SELECT ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ? WHERE EXISTS (SELECT 1 FROM store_branches WHERE id=?) ON CONFLICT(product_id, variant_qr_id, branch_id) DO NOTHING")
+        .bind(productId, branchId, qrId, String(match.variant.color || ""), String(match.variant.size || ""), quantity, timestamp, timestamp, account.id, branchId);
+    const audit = activityLogStatement(env, account, "branch_inventory.confirmed", { branchId, productId, variantQrId: qrId, quantityDelta: null, requestId, onlyIfChanged: true, previousStatus: "needs_review_or_confirmed" });
+    let results;
+    try { results = await env.DB.batch([update, audit]); requireD1WriteSuccess(results, "Branch inventory review"); }
+    catch { return error("The reviewed branch quantity could not be saved.", 503); }
+    if (Number(results?.[0]?.meta?.changes) !== 1) return error("This branch quantity changed on another device. Refresh and review it again.", 409);
+    await broadcastSync(env);
+    return json({ ok: true, persisted: true, productId, qrId, branchId, quantity, inventoryStatus: "confirmed", updatedAt: now() }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  return error("Phase 1 dashboard route not found.", 404);
 }
 
 async function handleStaffAccounts(request, env, account, route, secure) {
@@ -1582,22 +1801,26 @@ async function handleStaffAccounts(request, env, account, route, secure) {
   if (route === "staff-accounts" && request.method === "POST") {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object" || Array.isArray(body)) return error("Staff account details are invalid.");
-    if (Object.keys(body).some(key => !["name","identifier","password","permissions"].includes(key))) return error("Only staff account details and permissions can be changed.", 400);
+    if (Object.keys(body).some(key => !["name","identifier","password","permissions","branchId"].includes(key))) return error("Only staff account details, permissions, and store assignment can be changed.", 400);
     const name = String(body.name || "").trim().slice(0, 80);
     const identifier = String(body.identifier || "").trim().toLowerCase().slice(0, 160);
     const password = String(body.password || "");
     const permissions = normalizeStaffPermissions(body.permissions);
+    const branchId = normalizeStoreBranchId(body.branchId);
     if (!name || !identifier || identifier.length < 3 || /\s/.test(identifier)) return error("Enter a staff name and a valid email or phone number.");
     if (identifier === OWNER_IDENTIFIER) return error("The Main Owner phone number is reserved.", 403);
     if (password.length < 12 || password.length > 128) return error("Choose a staff password with 12 to 128 characters.");
     if (!permissions) return error("Choose valid staff permissions.");
+    if (!branchId) return error("Assign each new employee to Shivan Shop 1 or Shivan Shop 2.");
     const existingAccount = await env.DB.prepare("SELECT id FROM accounts WHERE identifier=? COLLATE NOCASE").bind(identifier).first();
     const existingStaff = await env.DB.prepare("SELECT id FROM staff_accounts WHERE identifier=? COLLATE NOCASE").bind(identifier).first();
     if (existingAccount || existingStaff) return error("An account already uses that email or phone number.", 409);
     const id = crypto.randomUUID(), salt = base64url(crypto.getRandomValues(new Uint8Array(16))), hash = await passwordHash(password, salt), timestamp = now();
     const statements = [env.DB.prepare("INSERT INTO staff_accounts (id, identifier, name, password_salt, password_hash, disabled, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)")
-      .bind(id, identifier, name, salt, hash, account.id, timestamp, timestamp)];
+      .bind(id, identifier, name, salt, hash, account.id, timestamp, timestamp),
+    env.DB.prepare("INSERT INTO staff_store_assignments (staff_id, branch_id, assigned_by, assigned_at) VALUES (?, ?, ?, ?)").bind(id, branchId, account.id, timestamp)];
     for (const permission of permissions) statements.push(env.DB.prepare("INSERT INTO staff_account_permissions (staff_id, permission, granted_by, updated_at) VALUES (?, ?, ?, ?)").bind(id, permission, account.id, timestamp));
+    statements.push(activityLogStatement(env, account, "employee.created", { branchId, details: { staffId: id, permissionCount: permissions.length } }));
     try { requireD1WriteSuccess(await env.DB.batch(statements), "Staff account storage"); }
     catch (exception) { return isD1Conflict(exception) ? error("An account already uses that email or phone number.", 409) : error("The staff account could not be saved to the shared database.", 503); }
     return json({ account: await staffAccountById(env, id) }, 201);
@@ -1629,23 +1852,32 @@ async function handleStaffAccounts(request, env, account, route, secure) {
   if (!match[2] && request.method === "PATCH") {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object" || Array.isArray(body)) return error("Staff account changes are invalid.");
-    if (Object.keys(body).some(key => !["name","identifier","permissions","disabled","password"].includes(key))) return error("Staff roles and account credentials cannot be changed here.", 400);
+    if (Object.keys(body).some(key => !["name","identifier","permissions","disabled","password","branchId"].includes(key))) return error("Staff roles and account credentials cannot be changed here.", 400);
     if (!Object.keys(body).length) return error("Choose a staff account change.");
     const name = body.name === undefined ? existing.name : String(body.name || "").trim().slice(0, 80);
     const identifier = body.identifier === undefined ? existing.identifier : String(body.identifier || "").trim().toLowerCase().slice(0, 160);
     const disabled = body.disabled === undefined ? existing.disabled : body.disabled;
     const permissions = body.permissions === undefined ? existing.permissions : normalizeStaffPermissions(body.permissions);
     const password = body.password === undefined ? "" : String(body.password);
+    const branchId = body.branchId === undefined ? existing.assignedBranchId : body.branchId === null || body.branchId === "" ? null : normalizeStoreBranchId(body.branchId);
     if (!name || !identifier || identifier.length < 3 || /\s/.test(identifier)) return error("Enter a staff name and a valid email or phone number.");
     if (identifier === OWNER_IDENTIFIER) return error("The Main Owner phone number is reserved.", 403);
     if (typeof disabled !== "boolean") return error("Choose whether this staff account is enabled or disabled.");
     if (!permissions) return error("Choose valid staff permissions.");
     if (password && (password.length < 12 || password.length > 128)) return error("Choose a staff password with 12 to 128 characters.");
+    if (body.branchId !== undefined && body.branchId !== null && body.branchId !== "" && !branchId) return error("Choose Shivan Shop 1 or Shivan Shop 2 for this employee.");
     const duplicateAccount = await env.DB.prepare("SELECT id FROM accounts WHERE identifier=? COLLATE NOCASE").bind(identifier).first();
     const duplicateStaff = await env.DB.prepare("SELECT id FROM staff_accounts WHERE identifier=? COLLATE NOCASE AND id<>?").bind(identifier, id).first();
     if (duplicateAccount || duplicateStaff) return error("An account already uses that email or phone number.", 409);
     const timestamp = now();
     const statements = [env.DB.prepare("UPDATE staff_accounts SET name=?, identifier=?, disabled=?, updated_at=? WHERE id=?").bind(name, identifier, disabled ? 1 : 0, timestamp, id)];
+    const branchChanged = body.branchId !== undefined && branchId !== existing.assignedBranchId;
+    if (branchChanged) {
+      if (branchId) statements.push(env.DB.prepare("INSERT INTO staff_store_assignments (staff_id, branch_id, assigned_by, assigned_at) VALUES (?, ?, ?, ?) ON CONFLICT(staff_id) DO UPDATE SET branch_id=excluded.branch_id, assigned_by=excluded.assigned_by, assigned_at=excluded.assigned_at").bind(id, branchId, account.id, timestamp));
+      else statements.push(env.DB.prepare("DELETE FROM staff_store_assignments WHERE staff_id=?").bind(id));
+      statements.push(env.DB.prepare("DELETE FROM staff_sessions WHERE staff_id=?").bind(id));
+      statements.push(activityLogStatement(env, account, "employee.branch_assignment.changed", { branchId, details: { staffId: id, assigned: Boolean(branchId) } }));
+    }
     if (password) {
       const salt = base64url(crypto.getRandomValues(new Uint8Array(16))), hash = await passwordHash(password, salt);
       statements.push(env.DB.prepare("UPDATE staff_accounts SET password_salt=?, password_hash=?, updated_at=? WHERE id=?").bind(salt, hash, timestamp, id));
@@ -1817,6 +2049,23 @@ async function prepareStaffProductWrite(env, rawValue, account) {
   const previous = asJson(previousRow?.value, []);
   if (!Array.isArray(previous)) return { response: error("Saved product data is invalid.", 409) };
   const previousById = new Map(previous.map(product => [String(product?.id ?? ""), product]));
+  const staffBranchId = account?.role === "staff" ? await assignedStaffBranch(env, account.id) : "";
+  if (account?.role === "staff" && !staffBranchId) return { response: error("The Main Owner must assign your store before you can edit products.", 403) };
+  if (account?.role === "staff") {
+    for (const product of incoming) {
+      if (!product || typeof product !== "object" || Array.isArray(product)) continue;
+      const oldProduct = previousById.get(String(product.id ?? ""));
+      const explicitlyIncludesSharedStock = Object.hasOwn(product, "stock") || (Array.isArray(product.variants) && product.variants.some(variant => Object.hasOwn(variant || {}, "stock")));
+      if (oldProduct && explicitlyIncludesSharedStock && !sameProductFields(product, oldProduct, PRODUCT_INVENTORY_FIELDS)) return { response: error("Employees cannot change shared legacy stock. Use inventory for your assigned store after the Main Owner reviews its quantity.", 403) };
+      if (oldProduct) {
+        const incomingDetails = productBaseFields(product), savedDetails = productBaseFields(oldProduct);
+        delete incomingDetails.inventoryAvailabilityOnly; delete incomingDetails.inStock;
+        const detailsChanged = stableJson(incomingDetails) !== stableJson(savedDetails);
+        const pricesChanged = !sameProductFields(product, oldProduct, PRODUCT_PRICE_FIELDS);
+        if ((detailsChanged || pricesChanged) && oldProduct.storeAvailability !== staffBranchId) return { response: error("Employees can edit only products assigned solely to their store. Shared and unassigned products require the Main Owner.", 403) };
+      }
+    }
+  }
   const writeProducts = incoming.map(rawProduct => {
     if (!rawProduct || typeof rawProduct !== "object" || Array.isArray(rawProduct)) return rawProduct;
     const product = { ...rawProduct };
@@ -1827,6 +2076,16 @@ async function prepareStaffProductWrite(env, rawValue, account) {
       else delete product.isNewModel;
       if (oldProduct && Object.hasOwn(oldProduct, "storeAvailability")) product.storeAvailability = oldProduct.storeAvailability;
       else delete product.storeAvailability;
+      // Employee stock is maintained per assigned branch, never in the shared
+      // customer catalog. Preserve legacy aggregate values byte-for-byte.
+      if (oldProduct) {
+        product.stock = oldProduct.stock;
+        product.variants = Array.isArray(oldProduct.variants) ? oldProduct.variants.map(variant => ({ ...variant })) : [];
+      } else {
+        product.stock = 0;
+        if (Array.isArray(product.variants)) product.variants = product.variants.map(variant => ({ ...variant, stock: 0 }));
+        product.storeAvailability = staffBranchId;
+      }
     }
     if (product.inventoryAvailabilityOnly === true && account?.role === "staff" && !staffHasPermission(account, "inventory") && oldProduct && !hasExactStock) {
       product.stock = oldProduct.stock;
@@ -1877,8 +2136,15 @@ async function prepareStaffProductWrite(env, rawValue, account) {
     merged.push(next);
   }
   const removed = previous.filter(product => !seen.has(String(product?.id ?? "")));
-  if (removed.length && (!staffHasPermission(account, "products") || !staffHasPermission(account, "inventory"))) return { response: error("Product and inventory permissions are required to remove products.", 403) };
-  return { value: JSON.stringify(merged) };
+  if (removed.some(product => product?.storeAvailability === staffBranchId || product?.storeAvailability === "both")) return { response: error("Employees cannot remove shared products. Ask the Main Owner to remove a product.", 403) };
+  // The staff sync response contains only products visible to the assigned
+  // store. Preserve the omitted branches and unassigned catalog records in
+  // their existing order when applying that partial catalog write.
+  const incomingById = new Map(merged.map(product => [String(product?.id ?? ""), product]));
+  const priorIds = new Set(previous.map(product => String(product?.id ?? "")));
+  const scopedValue = previous.map(product => incomingById.get(String(product?.id ?? "")) || product);
+  for (const product of merged) if (!priorIds.has(String(product?.id ?? ""))) scopedValue.push(product);
+  return { value: JSON.stringify(scopedValue) };
 }
 
 function staffPermissionForShopKey(key) {
@@ -1962,6 +2228,7 @@ async function handleSync(request, env, account) {
   const key = String(body?.key || "");
   const value = String(body?.value ?? "");
   if (SHOP_KEYS.has(key)) {
+    if (account.role === "staff" && !await assignedStaffBranch(env, account.id)) return error("The Main Owner must assign your store before you can make changes.", 403);
     const isProductSave = key === "shivan_shop_products";
     let valueToSave = value;
     if (account.role === "staff") {
@@ -1997,8 +2264,9 @@ async function handleSync(request, env, account) {
       imageCount: Array.isArray(productList) ? productList.reduce((sum, product) => sum + (Array.isArray(product?.images) ? product.images.length : product?.image ? 1 : 0), 0) : 0,
     });
     let persistedValue = valueToSave;
-    try { persistedValue = await saveShopValue(env, key, valueToSave, requestId); }
+    try { persistedValue = await saveShopValue(env, key, valueToSave, requestId, account); }
     catch (exception) {
+      if (exception?.code === "STAFF_BRANCH_ASSIGNMENT_REQUIRED") return tracedError(exception.message, 403, requestId, exception.code, "shop.sync.branch_scope");
       if (exception?.code === "INVALID_PROMOTIONAL_IMAGES") {
         return tracedError(exception.message, 400, requestId, exception.code, "shop.sync.validate");
       }
@@ -2312,10 +2580,13 @@ async function handleNextOwnerOrderStatus(request, env, account, route) {
   if (!nextStatus) return json({ error: "This order has no further status step.", code: "ORDER_STATUS_FINAL" }, 409);
 
   try {
-    const result = await env.DB.prepare("UPDATE orders SET payload=json_set(payload, '$.status', ?) WHERE id=? AND payload=?")
-      .bind(nextStatus, orderId, String(row.payload)).run();
+    const result = await env.DB.batch([
+      env.DB.prepare("UPDATE orders SET payload=json_set(payload, '$.status', ?) WHERE id=? AND payload=?").bind(nextStatus, orderId, String(row.payload)),
+      activityLogStatement(env, account, "order.status.changed", { requestId: crypto.randomUUID(), details: { orderId, fromStatus: currentStatus, toStatus: nextStatus }, onlyIfChanged: true }),
+    ]);
     requireD1WriteSuccess(result, "Order status storage");
-    if (Number(result?.meta?.changes) !== 1) return json({ error: "This order changed elsewhere. Refresh its status and try again.", code: "ORDER_STATUS_CHANGED" }, 409);
+    if (Number(result?.[0]?.meta?.changes) !== 1) return json({ error: "This order changed elsewhere. Refresh its status and try again.", code: "ORDER_STATUS_CHANGED" }, 409);
+    if (Number(result?.[1]?.meta?.changes) !== 1) return error("The order status change could not be audited. The status was not changed.", 503);
   } catch {
     return error("The shared database could not confirm this order status update. The order was not changed.", 503);
   }
@@ -2385,6 +2656,7 @@ export async function onRequest({ request, env }) {
   }
   if (route.startsWith("auth/")) return handleAuth(request, env, route, secure);
   const account = await currentAccount(request, env);
+  if (route === "owner-dashboard/phase1" || route.startsWith("owner-dashboard/phase1/")) return handleOwnerDashboardPhase1(request, env, account, route);
   if (route === "staff-accounts" || route.startsWith("staff-accounts/")) return handleStaffAccounts(request, env, account, route, secure);
   if (route.startsWith("push/")) return handleOwnerPush(request, env, account, route, url);
   if (route.startsWith("customer-push/")) return handleCustomerPush(request, env, account, route, url);

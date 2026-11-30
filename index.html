@@ -1736,6 +1736,34 @@ button{
 .owner-staff-actions button,.owner-staff-form button{min-height:44px}
 .owner-staff-password-hint{margin:0;color:var(--shop-secondary-text,#aaa5b8);font-size:11px;line-height:1.5}
 @media(max-width:620px){.owner-staff-permissions{grid-template-columns:minmax(0,1fr)}.owner-staff-account-head{align-items:stretch;flex-direction:column}.owner-staff-actions button{flex:1 1 130px}}
+.owner-phase1-launcher{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:16px 0;padding:16px;border:1px solid #6348ad;border-radius:18px;background:linear-gradient(120deg,rgba(76,46,143,.32),rgba(13,15,28,.94));box-shadow:0 10px 30px rgba(52,31,104,.16)}
+.owner-phase1-launcher h3,.owner-phase1-activity h3{margin:4px 0 6px;color:var(--shop-primary-text,#fff)}
+.owner-phase1-launcher p,.owner-phase1-note{margin:0;color:var(--shop-secondary-text,#aaa5b8);font-size:12px;line-height:1.55}
+.owner-phase1-kicker{color:#b994ff;font-size:10px;font-weight:800;letter-spacing:.12em}
+.owner-phase1-branches{display:flex;gap:8px;margin:14px 0}
+.owner-phase1-branch{min-height:42px;padding:0 14px;border:1px solid #514176;border-radius:999px;background:#0a0c16;color:var(--shop-primary-text,#fff);font-weight:700}
+.owner-phase1-branch.active{border-color:#9b6bff;background:#6d37d8;box-shadow:0 0 16px rgba(124,74,237,.28)}
+.owner-phase1-summary{display:flex;align-items:center;gap:12px;margin:12px 0;padding:12px;border:1px solid #493765;border-radius:14px;background:#0a0c16}
+.owner-phase1-summary strong{color:#c4a2ff;font-size:22px}
+.owner-phase1-summary span,.owner-phase1-status{color:var(--shop-secondary-text,#aaa5b8);font-size:12px}
+.owner-phase1-product{margin:12px 0;border:1px solid #39304f;border-radius:16px;background:#0b0e18;overflow:hidden}
+.owner-phase1-product>summary{display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px;list-style:none;cursor:pointer}
+.owner-phase1-product>summary::-webkit-details-marker{display:none}
+.owner-phase1-product>summary img,.owner-phase1-image-fallback{width:54px;height:54px;object-fit:cover;border-radius:10px;background:#171328;color:#b994ff;display:grid;place-items:center}
+.owner-phase1-product>summary strong,.owner-phase1-product>summary small{display:block;overflow-wrap:anywhere}
+.owner-phase1-product>summary small{margin-top:3px;color:var(--shop-secondary-text,#aaa5b8);font-size:10px}
+.owner-phase1-legacy{color:var(--shop-secondary-text,#aaa5b8);font-size:10px;white-space:nowrap}
+.owner-phase1-variants{display:grid;gap:8px;padding:0 10px 10px}
+.owner-phase1-variant{display:grid;grid-template-columns:minmax(0,1fr) minmax(95px,145px) auto;align-items:center;gap:10px;padding:10px;border-top:1px solid #262136}
+.owner-phase1-variant-info strong,.owner-phase1-variant-info small{display:block;overflow-wrap:anywhere}
+.owner-phase1-variant-info small{margin-top:3px;color:var(--shop-secondary-text,#aaa5b8);font-size:10px}
+.owner-phase1-variant label{display:grid;gap:4px;color:var(--shop-secondary-text,#aaa5b8);font-size:10px}
+.owner-phase1-variant input{width:100%;min-width:0;min-height:40px;padding:8px;border:1px solid #514176;border-radius:10px;background:#080a12;color:var(--shop-primary-text,#fff)}
+.owner-phase1-activity{margin-top:20px;padding-top:12px;border-top:1px solid #39304f}
+.owner-phase1-activity ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.owner-phase1-activity li{display:grid;gap:4px;padding:10px;border:1px solid #302743;border-radius:12px;background:#0b0e18;font-size:11px}
+.owner-phase1-activity li span,.owner-phase1-activity li small{color:var(--shop-secondary-text,#aaa5b8)}
+@media(max-width:620px){.owner-phase1-launcher{align-items:stretch;flex-direction:column}.owner-phase1-product>summary{grid-template-columns:44px minmax(0,1fr)}.owner-phase1-product>summary img,.owner-phase1-image-fallback{width:44px;height:44px}.owner-phase1-legacy{grid-column:2;font-size:9px}.owner-phase1-variant{grid-template-columns:minmax(0,1fr) 92px;gap:8px}.owner-phase1-variant button{grid-column:1/-1}.owner-phase1-branches{overflow-x:auto}.owner-phase1-branch{flex:0 0 auto}}
 .checkout-price-summary{display:grid;gap:4px;margin:10px 0 14px;padding:12px;border:1px solid #302743;border-radius:13px;background:#080b14}
 .checkout-price-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}
 .checkout-price-row strong{direction:ltr;text-align:end}
@@ -6371,6 +6399,9 @@ let editingProductId = null;
 let editingAdIndex = null;
 let ownerPanel = "dashboard";
 let ownerDashboardNavKey = "dashboard";
+let ownerPhase1FeatureEnabled = false;
+let ownerPhase1InventoryData = null;
+let ownerPhase1SelectedBranch = "shop1";
 let ownerProductMode = "menu";
 let ownerProductEditorTab="basic";
 let ownerInventoryDraft = new Map();
@@ -11849,6 +11880,10 @@ function completeOwnerNestedEditNavigation(parentSnapshot,form){
 }
 
 function renderOwnerPanel(section=ownerPanel,options={}){
+  if(section==="phase1"&&(!isOwner()||!ownerPhase1FeatureEnabled)){
+    showToast(ownerDashboardText("The separate dashboard is available only to the Main Owner when its feature flag is enabled.","داشبۆردا جودا تەنێ ژ بۆ خاوەنێ سەرەکی و دەمێ feature flag چالاک بیت بەردەستە.","اللوحة المنفصلة متاحة للمالك الرئيسي فقط عند تفعيل الميزة."));
+    return false;
+  }
   if(section==="pos-sell"&&!isOwner()){
     showToast(ownerDashboardText("Scan & Sell is available to the store owner only.","سکان و فرۆتن تەنێ بۆ خاوەنێ فرۆشگەیێیە.","المسح والبيع متاحان لمالك المتجر فقط."));
     return false;
@@ -11918,12 +11953,14 @@ function renderOwnerPanel(section=ownerPanel,options={}){
   else if(route.panel==="settings-security")renderOwnerSecuritySettings(sectionBox);
   else if(route.panel==="settings-backup")renderOwnerBackupSync(sectionBox);
   else if(route.panel==="settings-staff-accounts")renderOwnerStaffAccounts(sectionBox);
+  else if(route.panel==="phase1")renderOwnerPhase1Dashboard(sectionBox);
   else if(route.panel==="onboarding")renderShopOnboardingOwnerEditor(sectionBox);
   else if(route.panel==="customers")renderOwnerCustomers(sectionBox);
   else if(route.panel==="analytics")renderOwnerAnalytics(sectionBox);
   else if(route.panel==="reports")renderOwnerReports(sectionBox);
   if(route.panel!=="dashboard"&&route.panel!=="pos-sell")sectionBox.insertAdjacentHTML("afterbegin",ownerNavigationHeaderMarkup());
   renderOwnerDashboardNavigation();
+  if(route.panel==="dashboard"&&isOwner())refreshOwnerPhase1Flag();
   if(route.focus&&!options.historyRestore)scrollOwnerTo(route.focus);
   else if(ownerViewActive){
     const restorePosition=options.resetOwnerScroll?{windowY:0,viewTop:0,authTop:0}:navigationEntry?.position||positionBeforeRender;
@@ -11973,9 +12010,108 @@ function ownerDashboardText(en,ku=en,ar=en){
   return customerUiText(en,ku,ar);
 }
 
+function ownerPhase1LaunchMarkup(){
+  if(!isOwner())return "";
+  return `<section class="owner-phase1-launcher"><div><span class="owner-phase1-kicker">${escapeHtml(ownerDashboardText("PHASE 1 · MAIN OWNER ONLY","قۆناغا ١ · تەنێ خاوەنێ سەرەکی","المرحلة 1 · للمالك الرئيسي فقط"))}</span><h3>${escapeHtml(ownerDashboardText("Branch Inventory Dashboard","داشبۆردا کۆگایا فرۆگەهان","لوحة مخزون الفروع"))}</h3><p>${escapeHtml(ownerDashboardText("Review the legacy shared quantities and explicitly confirm each variant for Shivan Shop 1 or Shivan Shop 2. Nothing is split automatically.","ژمارێن کۆن یێن هاوبەش بپشکنە و ژ بۆ هەر جۆرەکا بەرهەمێ بۆ هەر فرۆگەهەکێ ژمارەیەکا ڕاست پشتڕاست بکە. هیچ تشتەک ب شێوەیێ خۆکار ناڤەکڤێت.","راجع الكميات المشتركة القديمة وأكّد يدوياً كمية كل خيار لكل فرع. لن يتم توزيع أي مخزون تلقائياً."))}</p></div><button type="button" class="main-btn" onclick="openOwnerDashboardPhase1()">${escapeHtml(ownerDashboardText("Open Phase 1","ڤەکرنا قۆناغا ١","فتح المرحلة 1"))} →</button></section>`;
+}
+
+async function refreshOwnerPhase1Flag(){
+  if(!isOwner()){ownerPhase1FeatureEnabled=false;return false;}
+  try{
+    const result=await cloudRequest("/api/owner-dashboard/phase1/flag",{timeoutMs:12000});
+    const enabled=result?.enabled===true;
+    if(enabled!==ownerPhase1FeatureEnabled){ownerPhase1FeatureEnabled=enabled;renderOwnerDashboardNavigation();}
+    return enabled;
+  }catch(error){return ownerPhase1FeatureEnabled;}
+}
+
+async function openOwnerDashboardPhase1(){
+  if(!isOwner())return false;
+  try{
+    const flag=await cloudRequest("/api/owner-dashboard/phase1/flag",{timeoutMs:12000});
+    if(flag?.enabled!==true){
+      if(!window.confirm(ownerDashboardText("Enable the separate Phase 1 dashboard for the Main Owner? Customers and employees cannot open it.","داشبۆردا قۆناغا ١ ژ بۆ خاوەنێ سەرەکی چالاک بکەی؟ کڕیار و کارمەند نکارن وێ ڤەکەن.","هل تريد تفعيل لوحة المرحلة 1 المنفصلة للمالك الرئيسي؟ لا يستطيع العملاء أو الموظفون فتحها.")))return false;
+      await cloudRequest("/api/owner-dashboard/phase1/flag",{method:"PUT",body:JSON.stringify({enabled:true}),timeoutMs:12000});
+    }
+    ownerPhase1FeatureEnabled=true;
+    renderOwnerDashboardNavigation();
+    return renderOwnerPanel("phase1");
+  }catch(error){showToast(error.message||ownerDashboardText("The Phase 1 dashboard could not be opened.","داشبۆردا قۆناغا ١ نەهاتە ڤەکرن.","تعذر فتح لوحة المرحلة 1."));return false;}
+}
+
+async function disableOwnerDashboardPhase1(){
+  if(!isOwner())return false;
+  try{
+    await cloudRequest("/api/owner-dashboard/phase1/flag",{method:"PUT",body:JSON.stringify({enabled:false}),timeoutMs:12000});
+    ownerPhase1FeatureEnabled=false;ownerPhase1InventoryData=null;renderOwnerDashboardNavigation();
+    return renderOwnerPanel("dashboard",{resetOwnerScroll:true});
+  }catch(error){showToast(error.message||ownerDashboardText("The Phase 1 dashboard could not be disabled.","داشبۆردا قۆناغا ١ نەهاتە ناچالاککرن.","تعذر تعطيل لوحة المرحلة 1."));return false;}
+}
+
+function ownerPhase1BranchName(branchId){return branchId==="shop1"?"Shivan Shop 1":"Shivan Shop 2";}
+
+function ownerPhase1InventoryMarkup(){
+  const data=ownerPhase1InventoryData;
+  if(!data)return `<p class="owner-phase1-status" role="status">${escapeHtml(ownerDashboardText("Loading reviewed inventory…","کۆگایا هاتییە پشکنین بار دبیت…","جارٍ تحميل المخزون للمراجعة…"))}</p>`;
+  const branchId=ownerPhase1SelectedBranch;
+  const products=(data.products||[]).map(product=>{
+    const variants=(product.variants||[]).map(variant=>{
+      const branch=variant.branches?.[branchId]||{quantity:null,inventoryStatus:"needs_review",updatedAt:""};
+      const quantity=branch.inventoryStatus==="confirmed"?String(branch.quantity):"";
+      const status=branch.inventoryStatus==="confirmed"?ownerDashboardText("Confirmed","پشتڕاستکری","مؤكد"):ownerDashboardText("Needs review","پێدڤی ب پشکنینێ","يحتاج مراجعة");
+      return `<div class="owner-phase1-variant" data-owner-phase1-row data-product-id="${escapeHtml(product.id)}" data-qr-id="${escapeHtml(variant.qrId)}" data-branch-id="${branchId}" data-updated-at="${escapeHtml(branch.updatedAt||"")}"><div class="owner-phase1-variant-info"><strong>${escapeHtml(String(variant.color||"—"))} · ${escapeHtml(String(variant.size||"—"))}</strong><small>QR · ${escapeHtml(String(variant.qrId||"").slice(-8))} · ${escapeHtml(status)}</small><small>${escapeHtml(ownerDashboardText("Legacy shared stock (reference only)","کۆگایا کۆن یا هاوبەش (تەنێ ژ بۆ زانیاری)","المخزون القديم المشترك (للمرجع فقط)"))}: ${escapeHtml((Number(variant.legacySharedStock)||0).toLocaleString())}</small></div><label><span>${escapeHtml(ownerDashboardText("Branch quantity","کۆگایا فرۆگەهێ","كمية الفرع"))}</span><input type="number" min="0" max="1000000" step="1" inputmode="numeric" data-owner-phase1-quantity value="${quantity}" placeholder="${escapeHtml(ownerDashboardText("Needs review","پشکنین","مراجعة"))}"></label><button class="owner-action" type="button" onclick="saveOwnerPhase1Quantity(this)">${escapeHtml(ownerDashboardText("Confirm","پشتڕاست بکە","تأكيد"))}</button></div>`;
+    }).join("");
+    const image=product.image?`<img src="${escapeHtml(safeImageUrl(product.image))}" alt="" loading="lazy">`:`<span class="owner-phase1-image-fallback" aria-hidden="true">◇</span>`;
+    return `<details class="owner-phase1-product" open><summary>${image}<span><strong>${escapeHtml(product.name)}</strong><small>${escapeHtml(ownerDashboardText("Product ID","ناسناما بەرهەمێ","معرّف المنتج"))} · ${escapeHtml(product.id)} · ${variants?product.variants.length:0} ${escapeHtml(ownerDashboardText("variants","جۆر","خيارات"))}</small></span><span class="owner-phase1-legacy">${escapeHtml(ownerDashboardText("Legacy","کۆن","قديم"))} · ${escapeHtml((product.variants||[]).reduce((sum,item)=>sum+(Number(item.legacySharedStock)||0),0).toLocaleString())}</span></summary><div class="owner-phase1-variants">${variants||`<p>${escapeHtml(ownerDashboardText("No saved variants.","هیچ جۆرێن پاشەکەفتکری نینن.","لا توجد خيارات محفوظة."))}</p>`}</div></details>`;
+  }).join("");
+  const branches=["shop1","shop2"].map(id=>`<button type="button" class="owner-phase1-branch ${branchId===id?"active":""}" aria-pressed="${branchId===id}" onclick="selectOwnerPhase1Branch('${id}')">${escapeHtml(ownerPhase1BranchName(id))}</button>`).join("");
+  const activity=(ownerPhase1InventoryData.activity||[]).map(event=>`<li><strong>${escapeHtml(event.action)}</strong><span>${escapeHtml(event.actorName)} · ${escapeHtml(event.actorRole)}${event.branchId?` · ${escapeHtml(ownerPhase1BranchName(event.branchId))}`:""}</span><small>${escapeHtml(new Date(event.createdAt).toLocaleString())}</small></li>`).join("");
+  return `<div class="owner-phase1-summary"><strong>${escapeHtml(String(data.needsReview||0))}</strong><span>${escapeHtml(ownerDashboardText("branch variants still need explicit review","جۆرێن فرۆگەهان هێشتا پێدڤی ب پشکنینێ دکەن","خيار فرعي ما زال بحاجة إلى مراجعة صريحة"))}</span></div><div class="owner-phase1-branches" role="group" aria-label="${escapeHtml(ownerDashboardText("Select store","فرۆگەه هەلبژێرە","اختر المتجر"))}">${branches}</div><p class="owner-phase1-note">${escapeHtml(ownerDashboardText("Blank quantities remain unassigned. Saving a value confirms only this store and variant; legacy shared stock and customer product cards stay unchanged.","ژمارێن بێ بەها هێشتا نەهاتییە دانان. پاشەکەفتکرنا بەهاکێ تەنێ ئەڤ فرۆگەه و جۆرێ پشتڕاست دکەت؛ کۆگایا کۆن و کاردێن کڕیاران ناگوهۆڕن.","الكميات الفارغة تبقى غير معيّنة. الحفظ يؤكد هذا الفرع والخيار فقط، ولا يغيّر المخزون القديم أو بطاقات المتجر."))}</p><div class="owner-phase1-product-list">${products||`<p class="owner-phase1-status">${escapeHtml(ownerDashboardText("No products are available.","هیچ بەرهەمێن بەردەست نینن.","لا توجد منتجات متاحة."))}</p>`}</div><section class="owner-phase1-activity"><h3>${escapeHtml(ownerDashboardText("Recent activity","چالاکیێن دوماهیێ","النشاط الأخير"))}</h3><ul>${activity||`<li>${escapeHtml(ownerDashboardText("No employee actions have been recorded yet.","هێشتا هیچ کردارێن کارمەندی نەهاتییە تۆمارکرن.","لم يتم تسجيل أي إجراءات للموظفين بعد."))}</li>`}</ul></section>`;
+}
+
+function renderOwnerPhase1Dashboard(box){
+  if(!isOwner()){box.textContent=ownerDashboardText("Only the Main Owner can open this dashboard.","تەنێ خاوەنێ سەرەکی دکاریت ئەڤ داشبۆردە ڤەکەت.","المالك الرئيسي فقط يمكنه فتح هذه اللوحة.");return false;}
+  box.innerHTML=`<section class="owner-dashboard-section owner-phase1-dashboard"><div class="owner-dashboard-section-head"><div><h3>${escapeHtml(ownerDashboardText("Branch Inventory · Phase 1","کۆگایا فرۆگەهان · قۆناغا ١","مخزون الفروع · المرحلة 1"))}</h3><p>${escapeHtml(ownerDashboardText("One shared product catalog, with separate reviewable quantities per branch, QR variant, color, and size.","کەتەلۆگەکا هاوبەش و کۆگایێن جودا بۆ هەر فرۆگەه، QR، ڕەنگ و قەبارەیێ.","كتالوج واحد ومخزون مستقل قابل للمراجعة لكل فرع وخيار ولون ومقاس."))}</p></div><button type="button" class="owner-action danger" onclick="disableOwnerDashboardPhase1()">${escapeHtml(ownerDashboardText("Disable Phase 1","قۆناغا ١ ناچالاک بکە","تعطيل المرحلة 1"))}</button></div><p id="ownerPhase1Status" class="owner-phase1-status" role="status" aria-live="polite"></p><div id="ownerPhase1Inventory">${ownerPhase1InventoryMarkup()}</div></section>`;
+  refreshOwnerPhase1Dashboard();
+  return true;
+}
+
+async function refreshOwnerPhase1Dashboard(){
+  if(!isOwner()||ownerPanel!=="phase1")return false;
+  const status=document.getElementById("ownerPhase1Status");
+  try{
+    const [inventory,activity]=await Promise.all([cloudRequest("/api/owner-dashboard/phase1/inventory",{timeoutMs:20000}),cloudRequest("/api/owner-dashboard/phase1/activity",{timeoutMs:12000})]);
+    if(ownerPanel!=="phase1")return false;
+    ownerPhase1InventoryData={...inventory,activity:Array.isArray(activity?.events)?activity.events:[]};
+    const host=document.getElementById("ownerPhase1Inventory");if(host)host.innerHTML=ownerPhase1InventoryMarkup();
+    if(status)status.textContent="";
+    return true;
+  }catch(error){if(status)status.textContent=error.message||ownerDashboardText("Branch inventory could not be loaded.","کۆگایا فرۆگەهان نەهاتە بارکرن.","تعذر تحميل مخزون الفروع.");return false;}
+}
+
+function selectOwnerPhase1Branch(branchId){
+  if(!isOwner()||!['shop1','shop2'].includes(branchId))return false;
+  ownerPhase1SelectedBranch=branchId;const host=document.getElementById("ownerPhase1Inventory");if(host)host.innerHTML=ownerPhase1InventoryMarkup();return true;
+}
+
+async function saveOwnerPhase1Quantity(button){
+  if(!isOwner()||!button)return false;
+  const row=button.closest("[data-owner-phase1-row]");const input=row?.querySelector("[data-owner-phase1-quantity]");
+  if(!input||String(input.value||"").trim()===""){showToast(ownerDashboardText("Review and enter this store quantity before confirming it.","پێدڤییە پێش پشتڕاستکرنێ ژمارا ئەڤ فرۆگەهێ بنڤێسی.","أدخل كمية هذا المتجر قبل تأكيدها."));input?.focus();return false;}
+  const quantity=Number(input?.value);
+  if(!row||!Number.isSafeInteger(quantity)||quantity<0||quantity>1000000){showToast(ownerDashboardText("Enter a whole branch quantity from 0 to 1,000,000.","ژمارەیەکا تەمام ژ ٠ تا ١،٠٠٠،٠٠٠ بۆ کۆگایا فرۆگەه بنڤیسە.","أدخل كمية صحيحة للفرع من 0 إلى 1,000,000."));return false;}
+  button.disabled=true;
+  try{
+    await cloudRequest("/api/owner-dashboard/phase1/inventory",{method:"PUT",body:JSON.stringify({productId:row.dataset.productId,qrId:row.dataset.qrId,branchId:row.dataset.branchId,quantity,expectedUpdatedAt:row.dataset.updatedAt||"",requestId:createInventoryOperationId()}),timeoutMs:20000});
+    await refreshOwnerPhase1Dashboard();
+    return true;
+  }catch(error){showToast(error.message||ownerDashboardText("The branch quantity could not be confirmed.","ژمارا فرۆگەه نەهاتە پشتڕاستکرن.","تعذر تأكيد كمية الفرع."));button.disabled=false;return false;}
+}
+
 function ownerPanelRoute(section){
   const routes={
     dashboard:{panel:"dashboard",nav:"dashboard"},
+    phase1:{panel:"phase1",nav:"phase1"},
     "pos-sell":{panel:"pos-sell",nav:"pos-sell"},
     products:{panel:"products",nav:"products"},
     categories:{panel:"products",nav:"categories"},
@@ -12029,7 +12165,9 @@ function renderOwnerStaffAccountForm(account=null){
   if(!isOwner())return false;
   const editor=document.getElementById("ownerStaffEditor");if(!editor)return false;
   const editing=Boolean(account),name=escapeHtml(account?.name||""),identifier=escapeHtml(account?.identifier||"");
-  editor.innerHTML='<form id="ownerStaffAccountForm" class="owner-form owner-staff-form" data-staff-id="'+escapeHtml(account?.id||"")+'" onsubmit="saveOwnerStaffAccount(event)"><h4>'+ownerDashboardText(editing?"Edit staff account":"Create staff account",editing?"هەژمارا کارمەندی بگۆڕە":"هەژمارەکا کارمەندی دروست بکە",editing?"تعديل حساب الموظف":"إنشاء حساب موظف")+'</h4><label for="ownerStaffName">'+ownerDashboardText("Staff name","ناڤێ کارمەندی","اسم الموظف")+'</label><input id="ownerStaffName" maxlength="80" required autocomplete="name" value="'+name+'"><label for="ownerStaffIdentifier">'+ownerDashboardText("Login email or phone","ئیمەیل یان مۆبایلا چوونەژوور","البريد أو الهاتف لتسجيل الدخول")+'</label><input id="ownerStaffIdentifier" maxlength="160" required autocomplete="username" dir="ltr" value="'+identifier+'"><label for="ownerStaffPassword">'+ownerDashboardText(editing?"Set a new password (optional)":"Password (12 characters minimum)",editing?"پەیڤەکا نهێنی یا نوو دانە (ئارەزوومەندانە)":"پەیڤا نهێنی (کەمترین ١٢ پیت) ",editing?"تعيين كلمة مرور جديدة (اختياري)":"كلمة مرور (12 حرفاً على الأقل)")+'</label><input id="ownerStaffPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" '+(editing?'placeholder="'+ownerDashboardText("Leave blank to keep the current password","بەتاڵ بھێلە بۆ پاراستنا پەیڤا نهێنی یا هەیی","اتركه فارغاً للإبقاء على كلمة المرور الحالية")+'"':'required')+'><p class="owner-staff-password-hint">'+ownerDashboardText("Passwords are stored as salted PBKDF2 hashes. Changing a password signs out every staff device.", "پەیڤێن نهێنی ب شێوەیێ PBKDF2 یا salted دپارێزرن. گۆڕینا پەیڤێ هەمی ئامێرێن کارمەندی دەرئێخیت.","تُحفظ كلمات المرور باستخدام PBKDF2 مع salt. تغيير كلمة المرور يسجل خروج الموظف من جميع الأجهزة.")+'</p><strong>'+ownerDashboardText("Permissions","مۆڵەت","الصلاحيات")+'</strong><div class="owner-staff-permissions">'+ownerStaffPermissionOptionsMarkup(account?.permissions||[])+'</div><p id="ownerStaffAccountStatus" class="owner-settings-status" role="status" aria-live="polite"></p><div class="owner-staff-actions"><button class="main-btn" type="submit">'+ownerDashboardText(editing?"Save staff account":"Create staff account",editing?"هەژمارا کارمەندی پاشەکەفت بکە":"هەژمارەکا کارمەندی دروست بکە",editing?"حفظ حساب الموظف":"إنشاء حساب موظف")+'</button>'+(editing?'<button class="owner-action" type="button" onclick="renderOwnerStaffAccountForm()">'+ownerDashboardText("Cancel edit","دەستکاری بپشکنە","إلغاء التعديل")+'</button>':'')+'</div></form>';
+  const assignedBranch=String(account?.assignedBranchId||"");
+  const branchSelect='<label for="ownerStaffBranch">'+ownerDashboardText("Assigned store","فرۆشگەیا دیاریکری","المتجر المعيّن")+'</label><select id="ownerStaffBranch" '+(editing?"":"required")+'><option value="" '+(assignedBranch?"":"selected")+'>'+ownerDashboardText(editing?"Unassigned — branch access is blocked":"Choose a store","بێ فرۆگەه — دەستگەهشتن نینە","غير معيّن — وصول الفرع محظور")+'</option><option value="shop1" '+(assignedBranch==="shop1"?"selected":"")+'>Shivan Shop 1</option><option value="shop2" '+(assignedBranch==="shop2"?"selected":"")+'>Shivan Shop 2</option></select>';
+  editor.innerHTML='<form id="ownerStaffAccountForm" class="owner-form owner-staff-form" data-staff-id="'+escapeHtml(account?.id||"")+'" onsubmit="saveOwnerStaffAccount(event)"><h4>'+ownerDashboardText(editing?"Edit staff account":"Create staff account",editing?"هەژمارا کارمەندی بگۆڕە":"هەژمارەکا کارمەندی دروست بکە",editing?"تعديل حساب الموظف":"إنشاء حساب موظف")+'</h4><label for="ownerStaffName">'+ownerDashboardText("Staff name","ناڤێ کارمەندی","اسم الموظف")+'</label><input id="ownerStaffName" maxlength="80" required autocomplete="name" value="'+name+'"><label for="ownerStaffIdentifier">'+ownerDashboardText("Login email or phone","ئیمەیل یان مۆبایلا چوونەژوور","البريد أو الهاتف لتسجيل الدخول")+'</label><input id="ownerStaffIdentifier" maxlength="160" required autocomplete="username" dir="ltr" value="'+identifier+'">'+branchSelect+'<label for="ownerStaffPassword">'+ownerDashboardText(editing?"Set a new password (optional)":"Password (12 characters minimum)",editing?"پەیڤەکا نهێنی یا نوو دانە (ئارەزوومەندانە)":"پەیڤا نهێنی (کەمترین ١٢ پیت) ",editing?"تعيين كلمة مرور جديدة (اختياري)":"كلمة مرور (12 حرفاً على الأقل)")+'</label><input id="ownerStaffPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" '+(editing?'placeholder="'+ownerDashboardText("Leave blank to keep the current password","بەتاڵ بھێلە بۆ پاراستنا پەیڤا نهێنی یا هەیی","اتركه فارغاً للإبقاء على كلمة المرور الحالية")+'"':'required')+'><p class="owner-staff-password-hint">'+ownerDashboardText("Passwords are stored as salted PBKDF2 hashes. Changing a password signs out every staff device.", "پەیڤێن نهێنی ب شێوەیێ PBKDF2 یا salted دپارێزرن. گۆڕینا پەیڤێ هەمی ئامێرێن کارمەندی دەرئێخیت.","تُحفظ كلمات المرور باستخدام PBKDF2 مع salt. تغيير كلمة المرور يسجل خروج الموظف من جميع الأجهزة.")+'</p><strong>'+ownerDashboardText("Permissions","مۆڵەت","الصلاحيات")+'</strong><div class="owner-staff-permissions">'+ownerStaffPermissionOptionsMarkup(account?.permissions||[])+'</div><p id="ownerStaffAccountStatus" class="owner-settings-status" role="status" aria-live="polite"></p><div class="owner-staff-actions"><button class="main-btn" type="submit">'+ownerDashboardText(editing?"Save staff account":"Create staff account",editing?"هەژمارا کارمەندی پاشەکەفت بکە":"هەژمارەکا کارمەندی دروست بکە",editing?"حفظ حساب الموظف":"إنشاء حساب موظف")+'</button>'+(editing?'<button class="owner-action" type="button" onclick="renderOwnerStaffAccountForm()">'+ownerDashboardText("Cancel edit","دەستکاری بپشکنە","إلغاء التعديل")+'</button>':'')+'</div></form>';
   return true;
 }
 function renderOwnerStaffAccountList(){
@@ -12038,7 +12176,8 @@ function renderOwnerStaffAccountList(){
   list.innerHTML=ownerStaffAccounts.map(account=>{
     const permissions=account.permissions.map(permission=>OWNER_STAFF_PERMISSION_OPTIONS.find(option=>option[0]===permission)).filter(Boolean).map(option=>ownerDashboardText(option[1],option[2],option[3])).join(" · ")||ownerDashboardText("No permissions assigned","هیچ مۆڵەت نەهاتییە دانان","لم يتم تعيين صلاحيات");
     const disabled=account.disabled===true;
-    return '<article class="owner-staff-account-card"><div class="owner-staff-account-head"><div><strong>'+escapeHtml(account.name)+'</strong><small>'+escapeHtml(account.identifier)+'</small></div><span class="owner-staff-account-status" data-disabled="'+String(disabled)+'">'+ownerDashboardText(disabled?"Disabled":"Active",disabled?"ناچالاک":"چالاك",disabled?"معطل":"نشط")+'</span></div><p class="owner-staff-permission-summary">'+escapeHtml(permissions)+'</p><div class="owner-staff-actions"><button type="button" class="owner-action" onclick="editOwnerStaffAccount(\''+escapeHtml(account.id)+'\')">'+ownerDashboardText("Edit account","هەژمار بگۆڕە","تعديل الحساب")+'</button><button type="button" class="owner-action '+(disabled?"":"danger")+'" onclick="toggleOwnerStaffAccount(\''+escapeHtml(account.id)+'\')">'+ownerDashboardText(disabled?"Enable":"Disable",disabled?"چالاک بکە":"ناچالاک بکە",disabled?"تفعيل":"تعطيل")+'</button></div></article>';
+    const branchLabel=account.assignedBranchId==="shop1"?"Shivan Shop 1":account.assignedBranchId==="shop2"?"Shivan Shop 2":ownerDashboardText("Unassigned — branch access blocked","بێ فرۆگەه — دەستگەهشتن نینە","غير معيّن — الوصول محظور");
+    return '<article class="owner-staff-account-card"><div class="owner-staff-account-head"><div><strong>'+escapeHtml(account.name)+'</strong><small>'+escapeHtml(account.identifier)+'</small></div><span class="owner-staff-account-status" data-disabled="'+String(disabled)+'">'+ownerDashboardText(disabled?"Disabled":"Active",disabled?"ناچالاک":"چالاك",disabled?"معطل":"نشط")+'</span></div><p class="owner-staff-permission-summary">'+escapeHtml(branchLabel)+' · '+escapeHtml(permissions)+'</p><div class="owner-staff-actions"><button type="button" class="owner-action" onclick="editOwnerStaffAccount(\''+escapeHtml(account.id)+'\')">'+ownerDashboardText("Edit account","هەژمار بگۆڕە","تعديل الحساب")+'</button><button type="button" class="owner-action '+(disabled?"":"danger")+'" onclick="toggleOwnerStaffAccount(\''+escapeHtml(account.id)+'\')">'+ownerDashboardText(disabled?"Enable":"Disable",disabled?"چالاک بکە":"ناچالاک بکە",disabled?"تفعيل":"تعطيل")+'</button></div></article>';
   }).join("");
 }
 async function refreshOwnerStaffAccounts(){
@@ -12072,7 +12211,7 @@ async function saveOwnerStaffAccount(event){
   const form=event.currentTarget;if(form?.dataset.saving==="true")return false;
   const id=String(form?.dataset.staffId||""),password=String(document.getElementById("ownerStaffPassword")?.value||"");
   const permissions=Array.from(form.querySelectorAll('input[name="staffPermission"]:checked')).map(input=>input.value);
-  const body={name:String(document.getElementById("ownerStaffName")?.value||"").trim(),identifier:String(document.getElementById("ownerStaffIdentifier")?.value||"").trim(),permissions};
+  const body={name:String(document.getElementById("ownerStaffName")?.value||"").trim(),identifier:String(document.getElementById("ownerStaffIdentifier")?.value||"").trim(),permissions,branchId:String(document.getElementById("ownerStaffBranch")?.value||"")||null};
   if(password)body.password=password;
   if(!id&&!password){ownerSettingsStatus("ownerStaffAccountStatus",ownerDashboardText("Choose a password with at least 12 characters.","پەیڤەکا نهێنی یا کەمترین ١٢ پیت هەلبژێرە.","اختر كلمة مرور من 12 حرفاً على الأقل."),true);return false;}
   const status=document.getElementById("ownerStaffAccountStatus"),button=form.querySelector('button[type="submit"]');
@@ -12292,6 +12431,7 @@ function ownerDashboardNavItems(){
     ["ads","▧",ownerDashboardText("Advertising","ڕیکلام","الإعلانات")],
     ["onboarding","▣",ownerDashboardText("Promotional Slides","پێشبینی","شرائح ترويجية")]
   ];
+  if(isOwner()&&ownerPhase1FeatureEnabled)items.splice(1,0,["phase1","⌘",ownerDashboardText("Branch Inventory · Phase 1","کۆگایا فرۆگەهان · قۆناغا ١","مخزون الفروع · المرحلة 1")]);
   return isStaffSession()?items.filter(([route])=>canAccessOwnerRoute(route)):items;
 }
 
@@ -12299,7 +12439,7 @@ function ownerDashboardShellMarkup(){
   const items=ownerDashboardNavItems();
   const nav=(routes,extraClass="")=>routes.map(([route,icon,label])=>`<button type="button" class="owner-dashboard-nav-item ${extraClass}" data-owner-route="${route}" onclick="renderOwnerPanel('${route}')"><span class="owner-dashboard-nav-icon" aria-hidden="true">${icon}</span><span>${escapeHtml(label)}</span>${route==="alerts"?`<span class="owner-smart-alert-nav-count" ${ownerSmartAlertUnreadCount()?"":"hidden"}>${ownerSmartAlertUnreadCount()}</span>`:""}</button>`).join("");
   const overview=items.filter(([route])=>route==="dashboard");
-  const management=items.filter(([route])=>["products","categories","discounts","orders","alerts","customer-notifications","customers","colors","inventory","analytics","reports","backup","store-settings"].includes(route));
+  const management=items.filter(([route])=>["phase1","products","categories","discounts","orders","alerts","customer-notifications","customers","colors","inventory","analytics","reports","backup","store-settings"].includes(route));
   const promotions=items.filter(([route])=>["ads","onboarding"].includes(route));
   return `<div class="owner-admin-shell">
     <aside class="owner-sidebar" aria-label="Owner navigation">
@@ -12529,7 +12669,8 @@ function renderOwnerDashboard(box){
   ].map(([route,icon,label])=>`<button type="button" class="owner-management-card${route==="customer-notifications"?" owner-mobile-customer-notifications":""}" onclick="renderOwnerPanel('${route}')"><span class="owner-dashboard-nav-icon" aria-hidden="true">${icon}</span><span>${escapeHtml(label)}</span></button>`).join("");
   const offers=ownerActiveTimedOfferCount();
   box.innerHTML=`<div class="owner-dashboard-command-center"><section class="owner-dashboard-banner owner-dashboard-masthead" aria-label="${escapeHtml(storeName)} Owner dashboard"><div><div class="owner-dashboard-brandline"><span class="owner-dashboard-logo" aria-hidden="true">${ownerLogo}</span><span><p class="owner-dashboard-kicker">${escapeHtml(ownerDashboardText("OWNER DASHBOARD","داشبۆردا خاوەن","لوحة تحكم المالك"))}</p><h3>${escapeHtml(storeName)}</h3></span></div><p>${escapeHtml(ownerDashboardText("Your store at a glance. Manage products, orders, and promotions from one place.","دۆخی فرۆشگەیێ خۆ ببینە و بەرهەم، داخوازی و بانگەشەکان ل یەک شوێنێ بەڕێڤەبە.","تابع متجرك وأدر المنتجات والطلبات والعروض من مكان واحد."))}</p></div><span class="owner-dashboard-emblem" aria-hidden="true">SH</span></section>
-    ${ownerSmartAlertDashboardSummaryMarkup()}
+     ${ownerPhase1LaunchMarkup()}
+     ${ownerSmartAlertDashboardSummaryMarkup()}
     <section class="owner-dashboard-section" aria-labelledby="ownerStatsHeading"><div class="owner-dashboard-section-head"><h3 id="ownerStatsHeading">${escapeHtml(ownerDashboardText("Store at a glance","پوختەیا فرۆشگەیێ","ملخص المتجر"))}</h3></div><div class="owner-dashboard-stats">${statCards}</div></section>
     <section class="owner-dashboard-section" aria-labelledby="ownerQuickActionsHeading"><div class="owner-dashboard-section-head"><h3 id="ownerQuickActionsHeading">${escapeHtml(ownerDashboardText("Quick Actions","کردارێن خێرا","إجراءات سريعة"))}</h3></div><div class="owner-quick-actions">${quick}</div></section>
     <section class="owner-dashboard-section" aria-labelledby="ownerManagementHeading"><div class="owner-dashboard-section-head"><h3 id="ownerManagementHeading">${escapeHtml(ownerDashboardText("Store Management","بەڕێڤەبرنا فرۆشگەیێ","إدارة المتجر"))}</h3></div><div class="owner-management-grid">${management}</div></section>

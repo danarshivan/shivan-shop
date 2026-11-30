@@ -13,7 +13,7 @@ const functionSource = name => {
 const requiredFunctions = [
   "ownerDashboardText", "ownerPanelRoute", "ownerDashboardNavItems", "ownerDashboardShellMarkup",
   "ownerCancelledOrder", "ownerConfirmedSalesOrder", "ownerPendingOrder", "ownerDashboardStats", "ownerActiveTimedOfferCount",
-  "renderOwnerDashboard", "renderOwnerCustomers", "customerBroadcastStatusLabel",
+  "renderOwnerDashboard", "renderOwnerCustomers", "customerBroadcastStatusLabel", "ownerPhase1LaunchMarkup",
 ];
 const sources = requiredFunctions.map(functionSource).join("\n");
 const now = Date.parse("2026-11-02T18:00:00.000Z");
@@ -43,6 +43,7 @@ const context = {
   ownerAnalyticsSelection: { period: "daily", date: "", month: "", year: "" },
   ownerReportSelection: { preset: "month", start: "", end: "" },
   OWNER_IDENTIFIER: "owner@example.test",
+  ownerPhase1FeatureEnabled: false,
   isOwner: () => true,
   isStaffSession: () => false,
   ownerSmartAlertUnreadCount: () => 0,
@@ -87,6 +88,8 @@ assert.match(dashboard.innerHTML, /owner-management-card owner-mobile-customer-n
 assert.match(dashboard.innerHTML, /Limited-Time Discount/);
 assert.match(dashboard.innerHTML, /Create Offer/);
 assert.match(dashboard.innerHTML, /1 active timed offer/);
+assert.match(dashboard.innerHTML, /owner-phase1-launcher/, "the separate Phase 1 dashboard is prominently available to the Main Owner");
+assert.deepEqual(JSON.parse(JSON.stringify(runtime.ownerPanelRoute("phase1"))), { panel: "phase1", nav: "phase1" }, "Phase 1 has its own dashboard route");
 
 const customers = { innerHTML: "" };
 runtime.renderOwnerCustomers(customers);
@@ -118,7 +121,7 @@ assert.match(functionSource("renderOwnerPanel"), /renderOwnerProducts\(sectionBo
 assert.match(html, /id="ownerBackupSync"/, "Backup & Sync points to the existing backup controls");
 assert.equal(JSON.stringify(sourceData), baseline, "dashboard rendering and statistics do not mutate store records");
 
-const protectedRuntime = runInNewContext(`${functionSource("renderOwnerDashboard")}\n${functionSource("renderOwnerCustomers")}\n({renderOwnerDashboard,renderOwnerCustomers})`, {
+const protectedRuntime = runInNewContext(`${functionSource("ownerPhase1LaunchMarkup")}\n${functionSource("renderOwnerDashboard")}\n${functionSource("renderOwnerCustomers")}\n({renderOwnerDashboard,renderOwnerCustomers})`, {
   isOwner: () => false,
   isStaffSession: () => false,
   staffHasPermission: () => false,

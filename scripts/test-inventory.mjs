@@ -33,7 +33,8 @@ assert.match(html, /requireAuthentication\(\{type:"product"/, "product purchase 
 assert.match(html, /id="profileGuestAccess"[\s\S]*?beginProfileAuthentication\('login'\)[\s\S]*?beginProfileAuthentication\('signup'\)/, "guest Profile navigation should offer Login and Sign Up before opening either form");
 assert.match(html, /resumeAuthenticationIntent\(\);/, "successful authentication should resume the stored guest intent");
 assert.match(html, /if\(!currentUser&&!cloudAccount\)\{[\s\S]*?Sign in before placing an order/, "placing an order must require authentication");
-assert.match(apiSource, /if \(!staffHasPermission\(account, "inventory"\)\) return error\("Inventory permission is required to manage stock\.", 403\);/, "the server must require inventory permission before allowing QR stock access");
+assert.match(apiSource, /if \(!isMainOwnerAccount\(account\) && !\(account\.role === "staff" && staffHasPermission\(account, "inventory"\)\)\) return error\("Inventory permission is required to manage stock\.", 403\);/, "the server must limit inventory tools to the Main Owner or inventory-authorized employees");
+assert.match(apiSource, /if \(!isMainOwnerAccount\(account\)\) return error\("Only the Main Owner can prepare QR codes for shared products\.", 403\);/, "only the Main Owner can change shared QR identifiers");
 assert.match(apiSource, /UPDATE shop_state SET value=\?, updated_at=\? WHERE key=\? AND value=\? AND EXISTS/, "stock adjustments must compare the D1 inventory value before saving");
 assert.match(apiSource, /INVENTORY_OPERATION_PREFIX/, "inventory operations must use a shared idempotency record");
 assert.doesNotMatch(apiSource, /CREATE TABLE|DROP TABLE|ALTER TABLE/, "QR inventory must use the existing database schema");
@@ -223,6 +224,7 @@ class InventoryD1 {
 
   async run(sql, values) {
     const changed = n => { this.lastChanges = n; return { success: true, meta: { changes: n } }; };
+    if (sql.includes("INSERT INTO owner_activity_log")) return changed(sql.includes("WHERE changes()=1") && this.lastChanges !== 1 ? 0 : 1);
     if (sql.includes("INSERT INTO user_state") && sql.includes("SELECT") && sql.includes("WHERE changes()=1")) {
       if (this.lastChanges !== 1) return changed(0);
       const [accountId, key, value] = values;
