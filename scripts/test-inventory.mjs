@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { webcrypto } from "node:crypto";
 import { runInNewContext } from "node:vm";
+import { loadApiTestSource } from "./load-api-test-source.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const require = createRequire(import.meta.url);
@@ -10,7 +11,7 @@ const qrFactory = require("../vendor/qr/qrcode-generator.js");
 const scannerModule = require("../vendor/qr/jsQR.js");
 const scanQr = scannerModule.default || scannerModule.jsQR || scannerModule;
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-const apiSource = await readFile(new URL("../functions/api/[[path]].js", import.meta.url), "utf8");
+const apiSource = await loadApiTestSource();
 const apiUrl = `data:text/javascript;base64,${Buffer.from(apiSource).toString("base64")}`;
 const { onRequest } = await import(apiUrl);
 const sourceFunction = name => {

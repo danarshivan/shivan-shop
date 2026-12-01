@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
 import { runInNewContext } from "node:vm";
+import { loadApiTestSource } from "./load-api-test-source.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-const apiSource = await readFile(new URL("../functions/api/[[path]].js", import.meta.url), "utf8");
+const apiSource = await loadApiTestSource();
 const inlineScripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]).filter(script => script.trim());
 assert.ok(inlineScripts.length, "the website should contain its application script");
 for (const [index, script] of inlineScripts.entries()) {

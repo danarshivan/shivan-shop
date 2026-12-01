@@ -1,3 +1,5 @@
+import { handleOwnerDashboardPhase3 } from "../owner-dashboard-phase3.js";
+
 const OWNER_IDENTIFIER = "07502342153";
 const COOKIE_NAME = "shivan_session";
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
@@ -1847,6 +1849,8 @@ async function handleOwnerDashboardV2(request, env, account, route) {
   if (!await phase1DashboardEnabled(env)) return error("The new Owner Dashboard is not enabled.", 403);
   if (request.headers.get("Origin") && request.headers.get("Origin") !== url.origin && request.method !== "GET") return error("Cross-origin Owner Dashboard changes are not allowed.", 403);
 
+  if (route.startsWith("owner-dashboard/v2/phase3/")) return handleOwnerDashboardPhase3({ request, env, account, route, isMainOwner, staffBranchId });
+
   if (route === "owner-dashboard/v2/bootstrap" && request.method === "GET") {
     const catalog = await ownerV2Catalog(env);
     if (!catalog) return error("The shared product catalog is unavailable.", 503);
@@ -1859,11 +1863,13 @@ async function handleOwnerDashboardV2(request, env, account, route) {
       const row = inventory.get(phase1InventoryKey(product.id, variant.qrId, branchId));
       if (row?.inventory_status !== "confirmed" || row.quantity == null || !Number.isSafeInteger(Number(row.quantity))) reviewCount++;
     }
+    const phase3Permissions = isMainOwner ? ["orders", "sales", "reports", "expenses", "cash_register", "suppliers", "purchases", "invoices", "performance"] : (await env.DB.prepare("SELECT permission FROM staff_phase3_permissions WHERE staff_id=? ORDER BY permission").bind(account.id).all()).results.map(row => row.permission);
     return json({
       role: isMainOwner ? "owner" : "employee",
       branches: isMainOwner ? [{ id: "shop1", name: "Shivan Shop 1" }, { id: "shop2", name: "Shivan Shop 2" }] : [{ id: staffBranchId, name: staffBranchId === "shop1" ? "Shivan Shop 1" : "Shivan Shop 2" }],
       selectedBranchId: isMainOwner ? "" : staffBranchId,
       permissions: isMainOwner ? [...STAFF_PERMISSION_KEYS] : (Array.isArray(account.permissions) ? account.permissions : []),
+      phase3Permissions,
       productCount: visibleProducts.length,
       reviewCount,
     }, 200, { "Cache-Control": "private, no-store" });
@@ -2128,7 +2134,7 @@ async function handleOwnerDashboardV2(request, env, account, route) {
     const aggregate = selected
       ? await env.DB.prepare("SELECT COUNT(*) AS sales, COALESCE(SUM(quantity),0) AS units, COALESCE(SUM(total_iqd),0) AS revenue FROM owner_branch_sales WHERE branch_id=?").bind(selected).first()
       : await env.DB.prepare("SELECT COUNT(*) AS sales, COALESCE(SUM(quantity),0) AS units, COALESCE(SUM(total_iqd),0) AS revenue FROM owner_branch_sales").first();
-    return json({ summary: { sales: Number(aggregate?.sales) || 0, units: Number(aggregate?.units) || 0, revenue: Number(aggregate?.revenue) || 0 }, sales: (result.results || []).map(row => ({ id: row.id, branchId: row.branch_id, productId: row.product_id, productName: row.product_name, qrId: row.variant_qr_id, image: row.image_url, color: row.color, size: row.size, quantity: Number(row.quantity), unitPrice: Number(row.unit_price_iqd), originalUnitPrice: Number(row.original_unit_price_iqd), discountPercent: Number(row.discount_percent), total: Number(row.total_iqd), actorId: row.actor_id, actorRole: row.actor_role, createdAt: row.created_at })) }, 200, { "Cache-Control": "private, no-store" });
+    return json({ summary: { sales: Number(aggregate?.sales) || 0, units: Number(aggregate?.units) || 0, revenue: Number(aggregate?.revenue) || 0 }, sales: (result.results || []).map(row => ({ id: row.id, branchId: row.branch_id, productId: row.product_id, productName: row.product_name, qrId: row.variant_qr_id, image: row.image_url, color: row.color, size: row.size, quantity: Number(row.quantity), unitPrice: Number(row.unit_price_iqd), originalUnitPrice: Number(row.original_unit_price_iqd), discountPercent: Number(row.discount_percent), total: Number(row.total_iqd), paymentMethod: row.payment_method || "not_recorded", channel: row.sales_channel || "qr", costIqd: row.cost_iqd == null ? null : Number(row.cost_iqd), costUnknownQuantity: Number(row.cost_unknown_quantity ?? row.quantity), invoiceNumber: row.invoice_number || null, actorId: row.actor_id, actorRole: row.actor_role, createdAt: row.created_at })) }, 200, { "Cache-Control": "private, no-store" });
   }
 
   if (route === "owner-dashboard/v2/sales" && request.method === "POST") {
@@ -2139,11 +2145,12 @@ async function handleOwnerDashboardV2(request, env, account, route) {
     const qrId = parseInventoryQrId(body?.qrId);
     const quantity = Number(body?.quantity);
     const operationId = String(body?.operationId || "").toLowerCase();
-    if (Object.keys(body || {}).some(key => !["branchId", "productId", "qrId", "quantity", "operationId"].includes(key))) return error("Only a confirmed in-store sale can be submitted.");
-    if (!branchId || !productId || !qrId || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000 || !ownerV2Uuid(operationId)) return error("Confirm the store, product, and a valid whole sale quantity.");
+    const paymentMethod = String(body?.paymentMethod || "not_recorded");
+    if (Object.keys(body || {}).some(key => !["branchId", "productId", "qrId", "quantity", "paymentMethod", "operationId"].includes(key))) return error("Only a confirmed in-store sale can be submitted.");
+    if (!branchId || !productId || !qrId || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000 || !ownerV2Uuid(operationId) || !["cash", "visa", "fib", "bank_transfer", "not_recorded"].includes(paymentMethod)) return error("Confirm the store, product, payment method, and a valid whole sale quantity.");
     if (account.role === "staff" && branchId !== staffBranchId) return error("Employees can sell only from their assigned store.", 403);
     const prior = await env.DB.prepare("SELECT * FROM owner_branch_sales WHERE operation_id=?").bind(operationId).first();
-    const samePrior = row => row && String(row.actor_id) === String(account.id) && row.branch_id === branchId && String(row.product_id) === productId && String(row.variant_qr_id).toLowerCase() === qrId && Number(row.quantity) === quantity;
+    const samePrior = row => row && String(row.actor_id) === String(account.id) && row.branch_id === branchId && String(row.product_id) === productId && String(row.variant_qr_id).toLowerCase() === qrId && Number(row.quantity) === quantity && String(row.payment_method || "not_recorded") === paymentMethod;
     if (prior) return samePrior(prior) ? json({ ok: true, confirmed: true, duplicate: true, sale: { id: prior.id, branchId: prior.branch_id, productId: prior.product_id, productName: prior.product_name, qrId: prior.variant_qr_id, quantity: Number(prior.quantity), total: Number(prior.total_iqd), createdAt: prior.created_at } }, 200, { "Cache-Control": "private, no-store" }) : error("This sale reference has already been used for a different sale.", 409);
     const catalog = await ownerV2Catalog(env);
     if (!catalog) return error("The shared product catalog is unavailable.", 503);
@@ -2153,6 +2160,7 @@ async function handleOwnerDashboardV2(request, env, account, route) {
     const branchRow = await env.DB.prepare("SELECT quantity, inventory_status FROM product_branch_inventory WHERE product_id=? AND branch_id=? AND variant_qr_id=?").bind(productId, branchId, qrId).first();
     if (branchRow?.inventory_status !== "confirmed" || branchRow.quantity == null || !Number.isSafeInteger(Number(branchRow.quantity))) return json({ error: "The Main Owner must confirm this store quantity before it can be sold.", code: "BRANCH_INVENTORY_NEEDS_REVIEW" }, 409);
     if (quantity > Number(branchRow.quantity)) return error(Number(branchRow.quantity) === 0 ? "This variant is out of stock in this store." : "There is not enough confirmed stock in this store.", 409);
+    if (paymentMethod === "cash" && !await env.DB.prepare("SELECT id FROM owner_cash_registers WHERE branch_id=? AND closed_at IS NULL").bind(branchId).first()) return error("Open the branch cash register before confirming a cash sale.", 409);
     const priced = posVariantView(match);
     if (!priced) return error("This product has invalid pricing. Correct it before selling.", 409);
     const total = priced.unitPrice * quantity;
@@ -2161,25 +2169,37 @@ async function handleOwnerDashboardV2(request, env, account, route) {
     if (!ownerRow?.id) return error("The Main Owner account could not be resolved for this sale.", 503);
     const createdAt = now();
     const saleId = crypto.randomUUID();
+    const costLots = (await env.DB.prepare("SELECT id,remaining_quantity,unit_cost_iqd FROM owner_inventory_cost_lots WHERE branch_id=? AND product_id=? AND variant_qr_id=? AND remaining_quantity>0 ORDER BY created_at,id").bind(branchId, productId, qrId).all()).results || [];
+    let costQuantityRemaining = quantity, knownCostIqd = 0, costKnownQuantity = 0;
+    const costAllocation = [];
+    for (const lot of costLots) {
+      if (!costQuantityRemaining) break;
+      const take = Math.min(costQuantityRemaining, Number(lot.remaining_quantity) || 0);
+      const costPart = take * Number(lot.unit_cost_iqd);
+      if (!Number.isSafeInteger(costPart) || !Number.isSafeInteger(knownCostIqd + costPart)) return error("Recorded purchase costs exceed the supported range.", 409);
+      costQuantityRemaining -= take; costKnownQuantity += take; knownCostIqd += costPart; costAllocation.push({ lotId: lot.id, quantity: take });
+    }
+    const costUnknownQuantity = quantity - costKnownQuantity;
+    const invoiceNumber = `SH${branchId === "shop1" ? "1" : "2"}-${createdAt.slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase()}`;
     const inventoryUpdate = env.DB.prepare("UPDATE product_branch_inventory SET quantity=quantity-?, updated_by=?, updated_at=? WHERE product_id=? AND branch_id=? AND variant_qr_id=? AND inventory_status='confirmed' AND quantity=? AND quantity>=? AND EXISTS (SELECT 1 FROM shop_state WHERE key=? AND value=?)")
       .bind(quantity, account.id, createdAt, productId, branchId, qrId, Number(branchRow.quantity), quantity, PRODUCTS_KEY, catalog.saved.value);
-    const saleInsert = env.DB.prepare("INSERT INTO owner_branch_sales (id, operation_id, owner_id, actor_id, actor_role, branch_id, product_id, product_name, variant_qr_id, image_url, color, size, quantity, unit_price_iqd, original_unit_price_iqd, discount_percent, total_iqd, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes()=1")
-      .bind(saleId, operationId, ownerRow.id, account.id, isMainOwner ? "owner" : "employee", branchId, productId, priced.productName, qrId, priced.image, priced.color, priced.size, quantity, priced.unitPrice, priced.originalPrice, priced.discountPercent, total, createdAt);
-    const audit = activityLogStatement(env, account, "branch_pos.sale", { branchId, productId, variantQrId: qrId, quantityDelta: -quantity, requestId: operationId, onlyIfChanged: true, details: { saleId, totalIqd: total } });
+    const saleInsert = env.DB.prepare("INSERT INTO owner_branch_sales (id, operation_id, owner_id, actor_id, actor_role, branch_id, product_id, product_name, variant_qr_id, image_url, color, size, quantity, unit_price_iqd, original_unit_price_iqd, discount_percent, total_iqd, payment_method, sales_channel, cost_iqd, cost_unknown_quantity, cost_allocation_json, invoice_number, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'qr', ?, ?, ?, ?, ? WHERE changes()=1")
+      .bind(saleId, operationId, ownerRow.id, account.id, isMainOwner ? "owner" : "employee", branchId, productId, priced.productName, qrId, priced.image, priced.color, priced.size, quantity, priced.unitPrice, priced.originalPrice, priced.discountPercent, total, paymentMethod, knownCostIqd, costUnknownQuantity, JSON.stringify(costAllocation), invoiceNumber, createdAt);
+    const audit = activityLogStatement(env, account, "branch_pos.sale", { branchId, productId, variantQrId: qrId, quantityDelta: -quantity, requestId: operationId, onlyIfChanged: true, details: { saleId, totalIqd: total, paymentMethod, invoiceNumber } });
     let results;
     try { results = await env.DB.batch([inventoryUpdate, saleInsert, audit]); requireD1WriteSuccess(results, "Branch Point of Sale"); }
     catch {
       const raced = await env.DB.prepare("SELECT * FROM owner_branch_sales WHERE operation_id=?").bind(operationId).first();
-      if (samePrior(raced)) return json({ ok: true, confirmed: true, duplicate: true, sale: { id: raced.id, branchId: raced.branch_id, productId: raced.product_id, productName: raced.product_name, qrId: raced.variant_qr_id, quantity: Number(raced.quantity), total: Number(raced.total_iqd), createdAt: raced.created_at } }, 200, { "Cache-Control": "private, no-store" });
+      if (samePrior(raced)) return json({ ok: true, confirmed: true, duplicate: true, sale: { id: raced.id, branchId: raced.branch_id, productId: raced.product_id, productName: raced.product_name, qrId: raced.variant_qr_id, quantity: Number(raced.quantity), total: Number(raced.total_iqd), paymentMethod: raced.payment_method || "not_recorded", invoiceNumber: raced.invoice_number || null, createdAt: raced.created_at } }, 200, { "Cache-Control": "private, no-store" });
       return error("The sale could not be confirmed. Refresh the store quantity before retrying.", 409);
     }
     if (Number(results?.[0]?.meta?.changes) !== 1 || Number(results?.[1]?.meta?.changes) !== 1 || Number(results?.[2]?.meta?.changes) !== 1) {
       const raced = await env.DB.prepare("SELECT * FROM owner_branch_sales WHERE operation_id=?").bind(operationId).first();
-      if (samePrior(raced)) return json({ ok: true, confirmed: true, duplicate: true, sale: { id: raced.id, branchId: raced.branch_id, productId: raced.product_id, productName: raced.product_name, qrId: raced.variant_qr_id, quantity: Number(raced.quantity), total: Number(raced.total_iqd), createdAt: raced.created_at } }, 200, { "Cache-Control": "private, no-store" });
+      if (samePrior(raced)) return json({ ok: true, confirmed: true, duplicate: true, sale: { id: raced.id, branchId: raced.branch_id, productId: raced.product_id, productName: raced.product_name, qrId: raced.variant_qr_id, quantity: Number(raced.quantity), total: Number(raced.total_iqd), paymentMethod: raced.payment_method || "not_recorded", invoiceNumber: raced.invoice_number || null, createdAt: raced.created_at } }, 200, { "Cache-Control": "private, no-store" });
       return error("Inventory changed while this sale was being confirmed. Refresh and try again.", 409);
     }
     try { await broadcastSync(env); } catch { /* the confirmed branch quantity is available through refresh */ }
-    return json({ ok: true, confirmed: true, duplicate: false, sale: { id: saleId, branchId, productId, productName: priced.productName, qrId, quantity, unitPrice: priced.unitPrice, total, createdAt }, remainingStock: Number(branchRow.quantity) - quantity }, 200, { "Cache-Control": "private, no-store" });
+    return json({ ok: true, confirmed: true, duplicate: false, sale: { id: saleId, branchId, productId, productName: priced.productName, qrId, quantity, unitPrice: priced.unitPrice, total, paymentMethod, invoiceNumber, createdAt }, remainingStock: Number(branchRow.quantity) - quantity }, 200, { "Cache-Control": "private, no-store" });
   }
 
   return error("Phase 2 dashboard route not found.", 404);

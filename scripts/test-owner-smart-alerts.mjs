@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
 import { runInNewContext } from "node:vm";
+import { loadApiTestSource } from "./load-api-test-source.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-const apiSource = await readFile(new URL("../functions/api/[[path]].js", import.meta.url), "utf8");
+const apiSource = await loadApiTestSource();
 const apiUrl = `data:text/javascript;base64,${Buffer.from(apiSource).toString("base64")}`;
 const { onRequest } = await import(apiUrl);
 const names = [

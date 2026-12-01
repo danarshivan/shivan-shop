@@ -2,7 +2,10 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const root = process.cwd();
-const output = resolve(root, "dist");
+const outputOption = process.argv.indexOf("--out");
+const outputPath = outputOption >= 0 ? process.argv[outputOption + 1] : "dist";
+if (!outputPath || outputPath.startsWith("--")) throw new Error("Pass a directory after --out.");
+const output = resolve(root, outputPath);
 await mkdir(output, { recursive: true });
 const qrOutput = resolve(output, "qr-vendor");
 await mkdir(qrOutput, { recursive: true });
@@ -29,4 +32,4 @@ await copyFile(resolve(root,"assets","branding","shivan-shop-ring-patch.png"),re
 for (const file of ["shivan-shop-cinematic-original.jpg", "shivan-shop-cinematic-base.png", "shivan-shop-cinematic-mark.png", "shivan-shop-cinematic-wordmark.png", "shivan-shop-cinematic-wave.png", "shivan-shop-neon-brand.png"]) {
   await copyFile(resolve(root,"assets","branding",file),resolve(brandOutput,file));
 }
-console.log("Built Shivan Shop into dist/ with local QR tools and splash artwork.");
+console.log(`Built Shivan Shop into ${output} with local QR tools and splash artwork.`);

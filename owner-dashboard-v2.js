@@ -3,12 +3,13 @@
 var ownerV2FeatureEnabled = false;
 (function () {
   "use strict";
-  const state = { role: "", permissions: [], branches: [], selectedBranchId: "", tab: "home", page: "", bootstrap: null, products: [], inventory: null, review: null, alerts: null, activity: null, transfers: null, sales: null, variant: null, selectedSaleBranchId: "", saving: false };
+  const state = { role: "", permissions: [], phase3Permissions: [], branches: [], selectedBranchId: "", tab: "home", page: "", bootstrap: null, products: [], inventory: null, review: null, alerts: null, activity: null, transfers: null, sales: null, variant: null, selectedSaleBranchId: "", paymentMethod: "not_recorded", phase3Data: {}, phase3Period: "month", invoice: null, saving: false };
   let cameraStream = null, cameraGeneration = 0, cameraTimer = 0, cameraBusy = false, torchOn = false;
   const branchName = id => id === "shop1" ? "Shivan Shop 1" : id === "shop2" ? "Shivan Shop 2" : "";
   const text = (en, ku = en, ar = en) => ownerDashboardText(en, ku, ar);
   const safe = value => escapeHtml(String(value ?? ""));
   const can = permission => state.role === "owner" || state.permissions.includes(permission);
+  const can3 = permission => state.role === "owner" || state.phase3Permissions.includes(permission);
   const isMainOwner = () => state.role === "owner";
   const selectedBranch = () => state.selectedBranchId || "";
   const queryBranch = required => selectedBranch() ? `?branchId=${encodeURIComponent(selectedBranch())}` : required ? "" : "";
@@ -60,7 +61,7 @@ var ownerV2FeatureEnabled = false;
     </section>`;
     api("bootstrap").then(result => {
       if (ownerPanel !== "phase2" || !box.isConnected) return;
-      state.bootstrap = result; state.role = result.role; state.permissions = result.permissions || []; state.branches = result.branches || [];
+      state.bootstrap = result; state.role = result.role; state.permissions = result.permissions || []; state.phase3Permissions = result.phase3Permissions || []; state.branches = result.branches || [];
       state.selectedBranchId = result.selectedBranchId || "";
       const picker = box.querySelector(".owner-v2-header");
       if (picker) picker.querySelector(".owner-v2-store-picker, .owner-v2-assignment")?.replaceWith(document.createRange().createContextualFragment(branchSelector()));
@@ -83,6 +84,7 @@ var ownerV2FeatureEnabled = false;
     if (state.page === "history") return renderHistory(content);
     if (state.page === "products") return renderProducts(content);
     if (state.page === "sales") return renderSales(content);
+    if (state.page.startsWith("phase3-")) return renderPhase3(content);
     if (state.tab === "scan") return renderScan(content);
     if (state.tab === "alerts") return renderAlerts(content);
     if (state.tab === "profile") return renderProfile(content);
@@ -111,6 +113,7 @@ var ownerV2FeatureEnabled = false;
     if (state.page === "inventory") loadInventory();
     else if (state.page === "history") loadActivity();
     else if (state.tab === "alerts") loadAlerts();
+    else if (state.page.startsWith("phase3-")) loadPhase3(state.page);
     return true;
   }
 
@@ -122,6 +125,7 @@ var ownerV2FeatureEnabled = false;
     else if (page === "history") loadActivity();
     else if (page === "products") loadProducts();
     else if (page === "sales") loadSales();
+    else if (page.startsWith("phase3-")) loadPhase3(page);
   }
 
   function homeMarkup() {
@@ -134,7 +138,26 @@ var ownerV2FeatureEnabled = false;
       <section class="owner-v2-branch-cards">${state.branches.map(branch => `<button type="button" class="owner-v2-branch-card ${selectedBranch() === branch.id ? "selected" : ""}" onclick="ownerV2SetBranch('${safe(branch.id)}')"><span class="owner-v2-store-icon" aria-hidden="true">▣</span><strong>${safe(branch.name)}</strong><small>${selectedBranch() === branch.id ? safe(text("Selected store")) : safe(text("Select this store"))}</small><span aria-hidden="true">›</span></button>`).join("")}</section>
       <div class="owner-v2-section-title"><h3>${safe(text("Management"))}</h3><span>${safe(text("Permission-based tools"))}</span></div>
       <section class="owner-v2-action-grid">${can("products") || isMainOwner() ? `<button onclick="ownerV2Navigate('products')"><span>◇</span><strong>${safe(text("Products"))}</strong><small>${safe(text("Shared IDs and catalog"))}</small></button><button onclick="ownerV2OpenLegacy('categories')"><span>▤</span><strong>${safe(text("Categories"))}</strong><small>${safe(text("Images, order, visibility"))}</small></button>` : ""}${can("inventory") ? `<button onclick="ownerV2Navigate('inventory')"><span>▦</span><strong>${safe(text("Branch inventory"))}</strong><small>${safe(text("Stock, alerts, history"))}</small></button><button onclick="ownerV2Navigate('history')"><span>◷</span><strong>${safe(text("Stock history"))}</strong><small>${safe(text("Audited changes"))}</small></button>` : ""}${isMainOwner() ? `<button onclick="ownerV2Navigate('review')"><span>✓</span><strong>${safe(text("Review inventory"))}</strong><small>${review} ${safe(text("rows need explicit review"))}</small></button>${can("inventory") ? `<button onclick="ownerV2Navigate('transfers')"><span>⇄</span><strong>${safe(text("Stock transfers"))}</strong><small>${safe(text("Secure branch transfer"))}</small></button>` : ""}<button onclick="ownerV2OpenLegacy('settings-staff-accounts')"><span>♙</span><strong>${safe(text("Employee access"))}</strong><small>${safe(text("Accounts and permissions"))}</small></button>` : ""}</section>
-      ${can("reports") ? `<button class="owner-v2-wide-action" onclick="ownerV2Navigate('sales')">${safe(text("In-store sales report"))} <span aria-hidden="true">›</span></button>` : ""}`;
+      ${can("reports") ? `<button class="owner-v2-wide-action" onclick="ownerV2Navigate('sales')">${safe(text("In-store sales report"))} <span aria-hidden="true">›</span></button>` : ""}
+      ${phase3ToolsMarkup()}`;
+  }
+
+  function phase3ToolsMarkup() {
+    const tools = [
+      ["orders", "phase3-orders", "Orders & fulfillment", "داخوازی و گەهاندن", "الطلبات والتنفيذ", "Branch reservations and fulfillment"],
+      ["sales", "phase3-sales", "Sales", "فرۆتن", "المبيعات", "QR and online transactions"],
+      ["reports", "phase3-reports", "Financial reports", "راپۆرتێن دارایی", "التقارير المالية", "Daily, weekly, monthly, yearly"],
+      ["expenses", "phase3-expenses", "Expenses", "خەرجی", "المصروفات", "Branch expense records"],
+      ["cash_register", "phase3-cash", "Cash register", "سندووقێ پارەیێ", "سجل النقدية", "Opening, movements, closeout"],
+      ["suppliers", "phase3-suppliers", "Suppliers", "دابینکەر", "الموردون", "Supplier accounts and balances"],
+      ["purchases", "phase3-purchases", "Purchases", "کڕین", "المشتريات", "Invoices, receipts, payments"],
+      ["invoices", "phase3-invoices", "Receipts & invoices", "پسوول و فاکتور", "الإيصالات والفواتير", "View, share, print or save PDF"],
+      ["performance", "phase3-performance", "Employee performance", "کارایی کارمەندان", "أداء الموظفين", "Authorized sales summaries"],
+    ];
+    const visible = tools.filter(([permission]) => can3(permission));
+    if (isMainOwner()) visible.push(["owner", "phase3-permissions", "Employee permissions", "مۆڵەتێن کارمەندان", "صلاحيات الموظفين", "Manage Phase 3 access"]);
+    if (!visible.length) return "";
+    return `<div class="owner-v2-section-title"><h3>${safe(text("Phase 3 · Finance & orders", "قۆناغا ٣ · دارایی و داخوازی", "المرحلة ٣ · المالية والطلبات"))}</h3><span>${safe(text("Permission-based", "بەپێی مۆڵەتان", "حسب الصلاحيات"))}</span></div><section class="owner-v2-action-grid owner-v2-phase3-tools">${visible.map(([permission, page, en, ku, ar, desc]) => `<button type="button" onclick="ownerV2Navigate('${page}')"><span aria-hidden="true">${permission === "orders" ? "▣" : permission === "sales" ? "◈" : permission === "reports" ? "▤" : permission === "cash_register" ? "▦" : permission === "purchases" ? "⇧" : permission === "invoices" ? "▧" : "◇"}</span><strong>${safe(text(en, ku, ar))}</strong><small>${safe(text(desc))}</small></button>`).join("")}</section>`;
   }
 
   function renderHome(content) { content.innerHTML = homeMarkup(); }
@@ -271,6 +294,166 @@ var ownerV2FeatureEnabled = false;
     content.innerHTML = `<div class="owner-v2-page-heading"><button onclick="ownerV2Navigate('')">‹</button><div><h2>${safe(text("In-store sales"))}</h2><p>${safe(text("Separate from online orders."))}</p></div></div>${result ? `<div class="owner-v2-stats"><article><strong>${Number(result.summary?.sales) || 0}</strong><small>${safe(text("Sales"))}</small></article><article><strong>${Number(result.summary?.units) || 0}</strong><small>${safe(text("Units"))}</small></article><article><strong>${safe(formatPrice(Number(result.summary?.revenue) || 0))}</strong><small>${safe(text("Revenue"))}</small></article></div>` : `<p class="owner-v2-loading">${safe(text("Loading in-store sales…"))}</p>`}<div class="owner-v2-sales-list">${(result?.sales || []).map(sale => `<article><img src="${safe(safeImageUrl(sale.image))}" alt="" loading="lazy"><div><strong>${safe(sale.productName)}</strong><small>${safe(branchName(sale.branchId))} · ${safe(sale.size || "—")} · ${safe(sale.color || "—")} · Qty ${Number(sale.quantity)}</small><small>${safe(new Date(sale.createdAt).toLocaleString())}</small></div><b>${safe(formatPrice(Number(sale.total) || 0))}</b></article>`).join("")}${result && !result.sales?.length ? `<div class="owner-v2-empty">${safe(text("No in-store sales have been recorded."))}</div>` : ""}</div>`;
   }
 
+  const phase3Pages = {
+    "phase3-orders": ["orders", "orders", "Orders & Fulfillment", "داخوازی و گەهاندن", "الطلبات والتنفيذ", false],
+    "phase3-sales": ["sales", "sales", "Sales", "فرۆتن", "المبيعات", false],
+    "phase3-reports": ["reports", "reports", "Financial Reports", "راپۆرتێن دارایی", "التقارير المالية", false],
+    "phase3-expenses": ["expenses", "expenses", "Expenses", "خەرجی", "المصروفات", true],
+    "phase3-cash": ["cash-register", "cash_register", "Cash Register", "سندووقێ پارەیێ", "سجل النقدية", true],
+    "phase3-suppliers": ["suppliers", "suppliers", "Suppliers", "دابینکەر", "الموردون", true],
+    "phase3-purchases": ["purchases", "purchases", "Suppliers & Purchases", "دابینکەر و کڕین", "الموردون والمشتريات", true],
+    "phase3-invoices": ["invoices", "invoices", "Receipts & Invoices", "پسوول و فاکتور", "الإيصالات والفواتير", true],
+    "phase3-performance": ["performance", "performance", "Employee Performance", "کارایی کارمەندان", "أداء الموظفين", false],
+    "phase3-permissions": ["permissions", "owner", "Employee Permissions", "مۆڵەتێن کارمەندان", "صلاحيات الموظفين", false],
+  };
+  const phase3Periods = [["day", "Today", "ئەمڕۆ", "اليوم"], ["week", "This week", "ڤێ هەفتەیێ", "هذا الأسبوع"], ["month", "This month", "ڤێ مانگێ", "هذا الشهر"], ["year", "This year", "ڤێ سالێ", "هذا العام"]];
+
+  async function loadPhase3(page = state.page) {
+    const config = phase3Pages[page]; if (!config) return false;
+    const [route, permission, title] = config;
+    if (permission !== "owner" && !can3(permission)) { state.phase3Data[page] = { error: text("This module is not included in your access permissions.", "ئەم بەشە ل مۆڵەتێن تەدا نینە.", "هذه الوحدة غير مدرجة ضمن صلاحياتك.") }; renderPage(); return false; }
+    if (config[5] && !selectedBranch()) { state.phase3Data[page] = { needsBranch: true }; renderPage(); return false; }
+    state.phase3Data[page] = null; renderPage();
+    try {
+      const query = new URLSearchParams(); if (selectedBranch()) query.set("branchId", selectedBranch());
+      if (["phase3-sales", "phase3-reports", "phase3-performance"].includes(page)) query.set("period", state.phase3Period);
+      const suffix = query.toString() ? `?${query}` : "";
+      if (page === "phase3-permissions") state.phase3Data[page] = await api(`phase3/${route}`);
+      else if (page === "phase3-purchases") {
+        const [purchases, metadata] = await Promise.all([api(`phase3/purchases${suffix}`), api(`phase3/purchases/metadata${suffix}`)]);
+        state.phase3Data[page] = { ...purchases, ...metadata };
+      } else state.phase3Data[page] = await api(`phase3/${route}${suffix}`);
+      if (state.page === page) renderPage(); return true;
+    } catch (error) { state.phase3Data[page] = { error: error.message || text("Could not load this module.") }; if (state.page === page) renderPage(); return false; }
+  }
+
+  function phase3Heading(title, ku, ar) {
+    return `<div class="owner-v2-page-heading"><button type="button" onclick="ownerV2Navigate('')" aria-label="${safe(text("Back", "ڤەگەڕان", "رجوع"))}">‹</button><div><h2>${safe(text(title, ku, ar))}</h2><p>${safe(selectedBranch() ? branchName(selectedBranch()) : text("Both stores", "هەردوو فرۆشگە", "كلا المتجرين"))}</p></div><button type="button" class="owner-v2-icon-button" onclick="ownerV2LoadPhase3()" aria-label="${safe(text("Refresh", "نویکرن", "تحديث"))}">↻</button></div>`;
+  }
+
+  function phase3PeriodMarkup() {
+    return `<label class="owner-v2-p3-period">${safe(text("Report period", "ماوەی راپۆرتێ", "فترة التقرير"))}<select onchange="ownerV2SetPhase3Period(this.value)">${phase3Periods.map(([value, en, ku, ar]) => `<option value="${value}" ${state.phase3Period === value ? "selected" : ""}>${safe(text(en, ku, ar))}</option>`).join("")}</select></label>`;
+  }
+
+  function phase3Money(value) { return safe(formatPrice(Number(value) || 0)); }
+
+  function phase3OrderMarkup(order) {
+    return `<article class="owner-v2-p3-card"><div class="owner-v2-p3-card-head"><div><strong>#${safe(order.id)}</strong><small>${safe(new Date(order.createdAt).toLocaleString())} · ${safe(order.customer?.name || text("Customer details restricted", "وردەکاریێن کڕیار سنووردارن", "بيانات العميل محمية"))}</small></div><span class="owner-v2-p3-status">${safe(order.status)}</span></div>${order.customer ? `<p class="owner-v2-p3-muted">${safe(order.customer.phone)} · ${safe(order.customer.address || "—")} · ${safe(order.customer.deliveryMethod || "—")} · ${phase3Money(order.customer.deliveryFee)}</p>` : ""}<div class="owner-v2-p3-lines">${order.lines.map(line => {
+      const fulfillments = Array.isArray(line.fulfillments) ? line.fulfillments : [];
+      const remaining = Math.max(0, Number(line.remainingQuantity) || 0);
+      const candidates = (line.candidates || []).filter(candidate => candidate.assigned && candidate.available);
+      const mayReserve = can3("orders") && can("inventory");
+      const options = candidates.map(candidate => `<option value="${safe(candidate.branchId)}" data-stock="${candidate.quantity == null ? "" : Number(candidate.quantity)}">${safe(branchName(candidate.branchId))}${candidate.quantity == null ? "" : ` · ${Number(candidate.quantity)} ${safe(text("available"))}`}</option>`).join("");
+      const allocationMarkup = fulfillments.map(fulfillment => `<div class="owner-v2-p3-allocation"><div><strong>${safe(branchName(fulfillment.branchId))} · ${safe(fulfillment.status)}</strong><small>${safe(text("Reserved quantity"))}: ${Number(fulfillment.quantity)} · ${phase3Money(line.unitPrice)} × ${Number(fulfillment.quantity)} = ${phase3Money(line.unitPrice * Number(fulfillment.quantity))}${fulfillment.invoiceNumber ? ` · ${safe(text("Invoice"))} ${safe(fulfillment.invoiceNumber)}` : ""}</small></div><div class="owner-v2-p3-inline">${phase3NextStatus(fulfillment.status).map(next => `<button class="owner-v2-secondary" type="button" onclick="ownerV2Phase3Status('${safe(fulfillment.id)}','${safe(fulfillment.status)}','${next}')">${safe(text(next === "processing" ? "Start processing" : next === "shipped" ? "Mark shipped" : next === "delivered" ? "Mark delivered" : "Cancel reservation"))}</button>`).join("")}</div></div>`).join("");
+      let reserveMarkup = "";
+      if (remaining > 0 && mayReserve && options) reserveMarkup = `<div class="owner-v2-p3-inline owner-v2-p3-reserve"><select aria-label="${safe(text("Choose fulfillment store"))}" data-p3-branch onchange="ownerV2FulfillmentBranchChanged(this)">${options}</select><label>${safe(text("Reserve quantity"))}<input data-p3-quantity type="number" min="1" max="${Math.min(remaining, Number(candidates[0].quantity) || remaining)}" value="1" step="1" inputmode="numeric"></label><button class="owner-v2-primary" type="button" onclick="ownerV2ReserveOrderLine('${safe(order.id)}',${line.lineIndex},this)">${safe(text("Reserve & assign"))}</button></div>`;
+      else if (remaining > 0 && mayReserve) reserveMarkup = `<p class="owner-v2-p3-warning">${safe(text("No confirmed stock is available for an assigned branch. Unknown quantities remain unavailable until reviewed.", "ستۆکا پشتڕاستکری بۆ لقەکێ نینە؛ ژمارێن نەزانراو ناهێنە بەکارئینان.", "لا يتوفر مخزون مؤكد للفرع؛ الكميات المجهولة لا تستخدم حتى مراجعتها."))}</p>`;
+      else if (remaining > 0 && !mayReserve) reserveMarkup = `<p class="owner-v2-p3-muted">${safe(text("Order viewing is available, but inventory permission is required to reserve stock."))}</p>`;
+      return `<div class="owner-v2-p3-line"><img src="${safe(safeImageUrl(line.image))}" alt="" loading="lazy"><div><strong>${safe(line.productName)}</strong><small>${safe(line.size || text("One size"))} · ${safe(line.color || "—")} · ${safe(text("Ordered quantity"))}: ${Number(line.quantity)} · ${safe(text("Remaining to assign"))}: ${remaining}</small><small>${phase3Money(line.unitPrice)} each · ${safe(text("Order line total"))}: ${phase3Money(line.unitPrice * Number(line.quantity))}</small><div class="owner-v2-p3-allocations">${allocationMarkup || `<small>${safe(text("No branch reservation yet."))}</small>`}</div>${reserveMarkup}</div></div>`;
+    }).join("")}</div></article>`;
+  }
+  function phase3NextStatus(current) { return current === "reserved" ? ["processing", "cancelled"] : current === "processing" ? ["shipped", "cancelled"] : current === "shipped" ? ["delivered"] : []; }
+
+  function phase3RenderOrders(content, data) {
+    content.innerHTML = `${phase3Heading("Orders & Fulfillment", "داخوازی و گەهاندن", "الطلبات والتنفيذ")}<p class="owner-v2-p3-note">${safe(text("Each item is reserved against confirmed branch stock. A customer order can be fulfilled by both stores.", "هەر بەرهەم ب ستۆکا پشتڕاستکری یا لقەکێ دهێتە پاشەکەفتکرن. داخوازییەک دکارە هەردوو لقان تێدا بن.", "يتم حجز كل منتج من مخزون الفرع المؤكد. يمكن تنفيذ طلب العميل من كلا الفرعين."))}</p><div class="owner-v2-p3-list">${(data?.orders || []).map(phase3OrderMarkup).join("")}${data && !data.orders?.length ? `<div class="owner-v2-empty">${safe(text("No eligible online orders are available.", "هیچ داخوازییەکا ئینتەرنێتی یا گونجاو نینە.", "لا توجد طلبات إلكترونية مؤهلة."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading branch orders…"))}</div>` : ""}</div>`;
+  }
+
+  function phase3RenderSales(content, data) {
+    content.innerHTML = `${phase3Heading("Sales", "فرۆتن", "المبيعات")}${phase3PeriodMarkup()}<div class="owner-v2-stats"><article><strong>${Number(data?.summary?.transactions) || 0}</strong><small>${safe(text("Transactions", "مامەڵە", "المعاملات"))}</small></article><article><strong>${Number(data?.summary?.units) || 0}</strong><small>${safe(text("Units", "دانە", "القطع"))}</small></article><article><strong>${phase3Money(data?.summary?.revenueIqd)}</strong><small>${safe(text("Revenue", "داهات", "الإيراد"))}</small></article></div><div class="owner-v2-p3-list">${(data?.sales || []).map(sale => `<article class="owner-v2-p3-line"><img src="${safe(safeImageUrl(sale.image))}" alt="" loading="lazy"><div><strong>${safe(sale.productName)} · ${safe(sale.channel === "qr" ? text("QR sale", "فرۆتنا QR", "بيع QR") : text("Online fulfillment", "گەهاندنا ئینتەرنێت", "تنفيذ إلكتروني"))}</strong><small>${safe(branchName(sale.branchId))} · ${safe(sale.employeeName || "—")} · ${safe(sale.paymentMethod)} · ${Number(sale.quantity)} × ${phase3Money(sale.unitPrice)}</small><small>${safe(new Date(sale.createdAt).toLocaleString())} · ${safe(sale.invoiceNumber || "")}</small></div><b>${phase3Money(sale.total)}</b></article>`).join("")}${data && !data.sales?.length ? `<div class="owner-v2-empty">${safe(text("No sales in this period."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading sales…"))}</div>` : ""}</div>`;
+  }
+
+  function phase3RenderReports(content, data) {
+    content.innerHTML = `${phase3Heading("Financial Reports", "راپۆرتێن دارایی", "التقارير المالية")}${phase3PeriodMarkup()}<section class="owner-v2-stats owner-v2-p3-financial"><article><small>${safe(text("Revenue", "داهات", "الإيراد"))}</small><strong>${phase3Money(data?.revenueIqd)}</strong></article><article><small>${safe(text("Known product cost", "تێچوونا بەرهەمێن زانای", "تكلفة المنتجات المعروفة"))}</small><strong>${phase3Money(data?.knownCostIqd)}</strong></article><article><small>${safe(text("Expenses", "خەرجی", "المصروفات"))}</small><strong>${phase3Money(data?.expensesIqd)}</strong></article><article><small>${safe(text("Net profit", "قازانجا پاک", "صافي الربح"))}</small><strong>${data?.netProfitIqd == null ? "—" : phase3Money(data.netProfitIqd)}</strong></article></section><div class="owner-v2-p3-note ${data?.costsComplete === false ? "warning" : ""}">${data?.costsComplete === false ? safe(text(`Net profit is withheld because purchase cost is unknown for ${Number(data.costUnknownUnits) || 0} sold units.`, `قازانجا پاک ناهێتە دیارکرن چونکی تێچوونا کڕینێ بۆ ${Number(data.costUnknownUnits) || 0} دانە نینە.`, `صافي الربح غير متاح لأن تكلفة الشراء غير معروفة لـ ${Number(data.costUnknownUnits) || 0} قطعة.`)) : safe(text("All recorded product costs are known for the selected period.", "هەمی تێچوونێن بەرهەمی یێن تۆمارکری بۆ ڤێ ماوەیێ دیارە.", "جميع تكاليف المنتجات المسجلة معروفة للفترة المحددة."))}</div><p class="owner-v2-p3-muted">${safe(text("Delivery charges are not allocated as revenue until the source records provide a branch-level amount.", "خەرجیێن گەهاندنێ وەک داهات ناهێنە دابەشکرن بێ داتایەکا لقێ.", "لا توزع رسوم التوصيل كإيراد حتى تتوفر بيانات خاصة بالفرع."))}</p>`;
+  }
+
+  function phase3RenderExpenses(content, data) {
+    content.innerHTML = `${phase3Heading("Expenses", "خەرجی", "المصروفات")}<form class="owner-v2-p3-form" onsubmit="return false"><label>${safe(text("Expense category", "جۆرێ خەرجیێ", "فئة المصروف"))}<select id="p3ExpenseCategory"><option value="rent">${safe(text("Rent", "کرێ", "الإيجار"))}</option><option value="salary">${safe(text("Salaries", "مووچە", "الرواتب"))}</option><option value="electricity">${safe(text("Electricity", "کارەبا", "الكهرباء"))}</option><option value="transportation">${safe(text("Transportation", "گواستن", "النقل"))}</option><option value="custom">${safe(text("Custom", "تر", "مخصص"))}</option></select></label><label>${safe(text("Description", "شەرح", "الوصف"))}<input id="p3ExpenseDescription" maxlength="240"></label><label>${safe(text("Amount (IQD)", "بڕ (IQD)", "المبلغ (IQD)"))}<input id="p3ExpenseAmount" type="number" min="1" step="1" inputmode="numeric"></label><label>${safe(text("Payment method", "شێوازی پارەدان", "طريقة الدفع"))}<select id="p3ExpenseMethod"><option value="cash">${safe(text("Cash", "کاش", "نقداً"))}</option><option value="visa">Visa</option><option value="fib">FIB</option><option value="bank_transfer">${safe(text("Bank transfer", "حەواڵە", "تحويل مصرفي"))}</option></select></label><button class="owner-v2-primary" onclick="ownerV2CreateExpense()">${safe(text("Save expense", "خەرجی پاشەکەفت بکە", "حفظ المصروف"))}</button></form><div class="owner-v2-p3-list">${(data?.expenses || []).map(row => `<article class="owner-v2-p3-card owner-v2-p3-row"><div><strong>${safe(row.description)}</strong><small>${safe(text(row.category))} · ${safe(row.paymentMethod)} · ${safe(new Date(row.createdAt).toLocaleString())}</small></div><b>${phase3Money(row.amountIqd)}</b></article>`).join("")}${data && !data.expenses?.length ? `<div class="owner-v2-empty">${safe(text("No expenses recorded for this store."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading expenses…"))}</div>` : ""}</div>`;
+  }
+
+  function phase3RenderCash(content, data) {
+    const open = data?.open; const movements = open?.movements || [];
+    content.innerHTML = `${phase3Heading("Cash Register", "سندووقێ پارەیێ", "سجل النقدية")}<div class="owner-v2-p3-note">${safe(text("One open register is allowed per branch. Closing records the counted balance and discrepancy.", "بۆ هەر لقەکێ تەنێ سندووقەک دکارە ڤەکری بیت. داخستن بڕێ ژمێری و جیاوازیێ تۆمار دکەت.", "يسمح بسجل نقدي مفتوح واحد لكل فرع. يسجل الإغلاق الرصيد المعدود والفرق."))}</div>${open ? `<section class="owner-v2-p3-card"><strong>${safe(text("Open Register", "سندووقێ ڤەکری", "السجل المفتوح"))}</strong><div class="owner-v2-p3-kpis"><span>${safe(text("Opening", "دەستپێک", "الافتتاح"))}<b>${phase3Money(open.openingBalanceIqd)}</b></span><span>${safe(text("Expected now", "ئێستا پێشبینی", "المتوقع الآن"))}<b>${phase3Money(open.expectedBalanceIqd)}</b></span></div><form class="owner-v2-p3-form compact" onsubmit="return false"><label>${safe(text("Deposit or withdrawal", "زێدەکرن یان ڤەگێڕان", "إيداع أو سحب"))}<select id="p3CashType" onchange="ownerV2CashTypeChanged(this.value)"><option value="deposit">${safe(text("Deposit", "زێدەکرن", "إيداع"))}</option><option value="withdrawal">${safe(text("Withdrawal", "ڤەگێڕان", "سحب"))}</option></select></label><label>${safe(text("Amount (IQD)", "بڕ (IQD)", "المبلغ (IQD)"))}<input id="p3CashMovementAmount" type="number" min="1" step="1"></label><button class="owner-v2-secondary" onclick="ownerV2CashMovement()">${safe(text("Record movement", "مامەڵە تۆمار بکە", "تسجيل الحركة"))}</button></form><form class="owner-v2-p3-form compact" onsubmit="return false"><label>${safe(text("Counted closing balance (IQD)", "بڕێ داخستنێ (IQD)", "الرصيد المعدود عند الإغلاق (IQD)"))}<input id="p3CashCloseAmount" type="number" min="0" step="1"></label><button class="owner-v2-primary" onclick="ownerV2CloseCashRegister()">${safe(text("Close register", "سندووق داخە", "إغلاق السجل"))}</button></form><div class="owner-v2-p3-list">${movements.map(row => `<div class="owner-v2-p3-row"><span>${safe(row.type)} · ${safe(new Date(row.createdAt).toLocaleString())}</span><b>${row.direction === "in" ? "+" : "−"}${phase3Money(row.amountIqd)}</b></div>`).join("")}</div></section>` : `<form class="owner-v2-p3-form" onsubmit="return false"><label>${safe(text("Opening balance (IQD)", "بڕێ دەستپێک (IQD)", "الرصيد الافتتاحي (IQD)"))}<input id="p3CashOpeningAmount" type="number" min="0" step="1"></label><button class="owner-v2-primary" onclick="ownerV2OpenCashRegister()">${safe(text("Open register", "سندووق ڤەکە", "فتح السجل"))}</button></form>`}<h3 class="owner-v2-p3-subheading">${safe(text("Recent registers", "سندووقێن نێزیک", "السجلات الأخيرة"))}</h3><div class="owner-v2-p3-list">${(data?.registers || []).filter(row => row.closedAt).slice(0,8).map(row => `<article class="owner-v2-p3-card owner-v2-p3-row"><div><strong>${safe(new Date(row.openedAt).toLocaleString())}</strong><small>${safe(text("Expected", "پێشبینی", "المتوقع"))}: ${phase3Money(row.expectedBalanceIqd)} · ${safe(text("Counted", "ژمێری", "المعدود"))}: ${phase3Money(row.closingCountIqd)} · ${safe(text("Difference", "جیاوازی", "الفرق"))}: ${phase3Money(row.discrepancyIqd)}</small></div></article>`).join("")}</div>`;
+  }
+
+  function phase3RenderSuppliers(content, data) {
+    content.innerHTML = `${phase3Heading("Suppliers", "دابینکەر", "الموردون")}<form class="owner-v2-p3-form" onsubmit="return false"><label>${safe(text("Supplier name", "ناڤێ دابینکەری", "اسم المورد"))}<input id="p3SupplierName" maxlength="120"></label><label>${safe(text("Contact name", "ناڤێ پەیوەندیێ", "اسم جهة الاتصال"))}<input id="p3SupplierContact" maxlength="120"></label><label>${safe(text("Phone", "مۆبایل", "الهاتف"))}<input id="p3SupplierPhone" maxlength="60"></label><label>${safe(text("Email", "ئیمەیڵ", "البريد الإلكتروني"))}<input id="p3SupplierEmail" type="email" maxlength="160"></label><label>${safe(text("Notes", "تێبینی", "ملاحظات"))}<input id="p3SupplierNotes" maxlength="500"></label><button class="owner-v2-primary" onclick="ownerV2CreateSupplier()">${safe(text("Save supplier", "دابینکەر پاشەکەفت بکە", "حفظ المورد"))}</button></form><div class="owner-v2-p3-list">${(data?.suppliers || []).map(row => `<article class="owner-v2-p3-card owner-v2-p3-row"><div><strong>${safe(row.name)}</strong><small>${safe(row.contactName)} · ${safe(row.phone)} · ${safe(row.email)}</small><small>${safe(text("Invoiced", "فاکتورکرای", "المفوتر"))}: ${phase3Money(row.invoicedIqd)} · ${safe(text("Paid", "هاتییە دان", "المدفوع"))}: ${phase3Money(row.paidIqd)} · ${safe(text("Balance", "ماوە", "الرصيد"))}: ${phase3Money(row.balanceIqd)}</small></div><span class="owner-v2-p3-status">${row.active ? safe(text("Active", "چالاک", "نشط")) : safe(text("Inactive", "ناچالاک", "غير نشط"))}</span></article>`).join("")}${data && !data.suppliers?.length ? `<div class="owner-v2-empty">${safe(text("No suppliers saved for this store."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading suppliers…"))}</div>` : ""}</div>`;
+  }
+
+  function phase3RenderPurchases(content, data) {
+    const productOptions = (data?.products || []).flatMap(product => (product.variants || []).map(variant => `<option value="${safe(`${product.id}|${variant.qrId}`)}">${safe(product.name)} · ${safe(variant.size || "—")} · ${safe(variant.color || "—")}</option>`)).join("");
+    const supplierOptions = (data?.suppliers || []).map(row => `<option value="${safe(row.id)}">${safe(row.name)}</option>`).join("");
+    content.innerHTML = `${phase3Heading("Suppliers & Purchases", "دابینکەر و کڕین", "الموردون والمشتريات")}<p class="owner-v2-p3-note">${safe(text("Enter unit costs exactly as shown on the supplier invoice. Stock changes only after goods are received and the branch quantity is confirmed.", "تێچوویا دانەیێ وەک ل فاکتورا دابینکەری هاتییە بنڤیسە. ستۆک تەنێ پشتی وەرگرتنا کاڵای و پشتڕاستکرنا لقێ دگۆڕیت.", "أدخل تكلفة الوحدة كما هي في فاتورة المورد. لا يتغير المخزون إلا بعد استلام البضاعة وتأكيد كمية الفرع."))}</p><form class="owner-v2-p3-form" onsubmit="return false"><label>${safe(text("Supplier", "دابینکەر", "المورد"))}<select id="p3PurchaseSupplier"><option value="">${safe(text("Choose supplier"))}</option>${supplierOptions}</select></label><label>${safe(text("Supplier invoice number", "ژمارا فاکتورا دابینکەری", "رقم فاتورة المورد"))}<input id="p3SupplierInvoiceNo" maxlength="80"></label><label>${safe(text("Product variant", "وەشانا بەرهەمی", "نسخة المنتج"))}<select id="p3PurchaseVariant"><option value="">${safe(text("Choose a saved product variant"))}</option>${productOptions}</select></label><label>${safe(text("Ordered quantity", "ژمارا داخوازی", "الكمية المطلوبة"))}<input id="p3PurchaseQuantity" type="number" min="1" step="1"></label><label>${safe(text("Actual unit cost (IQD)", "تێچوویا ڕاستەقینە (IQD)", "تكلفة الوحدة الفعلية (IQD)"))}<input id="p3PurchaseUnitCost" type="number" min="0" step="1"></label><button class="owner-v2-primary" onclick="ownerV2CreatePurchase()">${safe(text("Save purchase invoice", "فاکتورا کڕینێ پاشەکەفت بکە", "حفظ فاتورة الشراء"))}</button></form><div class="owner-v2-p3-list">${(data?.purchases || []).map(purchase => `<article class="owner-v2-p3-card"><div class="owner-v2-p3-card-head"><div><strong>${safe(purchase.supplierName)} · ${safe(purchase.supplierInvoiceNumber)}</strong><small>${safe(purchase.status)} · ${safe(new Date(purchase.createdAt).toLocaleString())}</small></div><b>${phase3Money(purchase.balanceIqd)}</b></div><div class="owner-v2-p3-lines">${purchase.lines.map(line => `<div class="owner-v2-p3-line" data-p3-item-id="${safe(line.id)}" data-p3-purchase-id="${safe(purchase.id)}"><div><strong>${safe(line.productName)}</strong><small>${safe(line.size)} · ${safe(line.color)} · ${safe(line.receivedQuantity)}/${safe(line.orderedQuantity)} · ${phase3Money(line.unitCostIqd)} ${safe(text("per unit"))}</small></div>${line.receivedQuantity < line.orderedQuantity ? `<div class="owner-v2-p3-inline"><input aria-label="${safe(text("Received quantity"))}" data-p3-receive max="${line.orderedQuantity - line.receivedQuantity}" min="1" type="number" value="${line.orderedQuantity - line.receivedQuantity}"><button class="owner-v2-secondary" onclick="ownerV2ReceivePurchaseItem(this)">${safe(text("Receive goods"))}</button></div>` : `<span class="owner-v2-p3-status">${safe(text("Received"))}</span>`}</div>`).join("")}<div class="owner-v2-p3-inline"><input type="number" min="1" step="1" data-p3-pay-amount placeholder="${safe(text("Payment amount (IQD)"))}"><select data-p3-pay-method><option value="bank_transfer">${safe(text("Bank transfer"))}</option><option value="cash">${safe(text("Cash"))}</option><option value="visa">Visa</option><option value="fib">FIB</option></select><button class="owner-v2-secondary" onclick="ownerV2PayPurchase(this,'${safe(purchase.id)}')">${safe(text("Record payment"))}</button></div></article>`).join("")}${data && !data.purchases?.length ? `<div class="owner-v2-empty">${safe(text("No purchase invoices recorded for this store."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading purchases…"))}</div>` : ""}</div>`;
+  }
+
+  function phase3RenderInvoices(content, data) {
+    if (state.invoice) {
+      const invoice = state.invoice;
+      content.innerHTML = `${phase3Heading("Invoice", "فاکتور", "الفاتورة")}<article class="owner-v2-p3-card owner-v2-p3-invoice"><p class="owner-v2-kicker">SHIVAN SHOP</p><h3>${safe(invoice.invoiceNumber)}</h3><p>${safe(invoice.branchName)} · ${safe(new Date(invoice.issuedAt).toLocaleString())}</p><p>${safe(text("Employee", "کارمەند", "الموظف"))}: ${safe(invoice.actorName || text("Account"))} (${safe(invoice.actorId)}) · ${safe(text("Payment", "پارەدان", "الدفع"))}: ${safe(invoice.paymentMethod)}</p>${(invoice.items?.items || []).map(item => `<div class="owner-v2-p3-row"><span>${safe(item.name)} · ${safe(item.size)} · ${safe(item.color)} × ${Number(item.quantity)}</span><b>${phase3Money(item.totalIqd)}</b></div>`).join("")}<hr><div class="owner-v2-p3-row"><strong>${safe(text("Subtotal", "کۆیا بەرهەمان", "المجموع الفرعي"))}</strong><strong>${phase3Money(invoice.subtotalIqd)}</strong></div><div class="owner-v2-p3-inline"><button class="owner-v2-primary" onclick="window.print()">${safe(text("Print / Save PDF", "چاپ / پاشەکەفت وەک PDF", "طباعة / حفظ PDF"))}</button><button class="owner-v2-secondary" onclick="ownerV2ShareInvoice()">${safe(text("Share invoice", "فاکتور هاوبەش بکە", "مشاركة الفاتورة"))}</button><button class="owner-v2-secondary" onclick="ownerV2CloseInvoice()">${safe(text("Back to invoices", "ڤەگەڕە بۆ فاکتورا", "العودة للفواتير"))}</button></div></article>`;
+      return;
+    }
+    content.innerHTML = `${phase3Heading("Receipts & Invoices", "پسوول و فاکتور", "الإيصالات والفواتير")}<div class="owner-v2-p3-list">${(data?.invoices || []).map(invoice => `<button type="button" class="owner-v2-p3-card owner-v2-p3-invoice-row" onclick="ownerV2ViewInvoice('${safe(invoice.id)}')"><span><strong>${safe(invoice.invoiceNumber)}</strong><small>${safe(invoice.branchName)} · ${safe(invoice.sourceType === "qr_sale" ? text("In-store sale") : text("Online order"))} · ${safe(new Date(invoice.issuedAt).toLocaleString())}</small></span><b>${phase3Money(invoice.subtotalIqd)} ›</b></button>`).join("")}${data && !data.invoices?.length ? `<div class="owner-v2-empty">${safe(text("No invoices have been issued yet."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading invoices…"))}</div>` : ""}</div>`;
+  }
+
+  function phase3RenderPerformance(content, data) {
+    content.innerHTML = `${phase3Heading("Employee Performance", "کارایی کارمەندان", "أداء الموظفين")}${phase3PeriodMarkup()}<div class="owner-v2-p3-list">${(data?.employees || []).map(row => `<article class="owner-v2-p3-card owner-v2-p3-row"><div><strong>${safe(row.employeeName)}</strong><small>${safe(text("QR sales", "فرۆتنێن QR", "مبيعات QR"))}: ${Number(row.qrSales)} · ${safe(text("Online orders completed", "داخوازیێن تەمامکری", "الطلبات المكتملة"))}: ${Number(row.onlineFulfillments)} · ${safe(text("Items sold", "بەرهەمێن فرۆشی", "القطع المباعة"))}: ${Number(row.units)}</small></div><b>${phase3Money(row.revenueIqd)}</b></article>`).join("")}${data && !data.employees?.length ? `<div class="owner-v2-empty">${safe(text("No employee sales are recorded for this period."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading performance…"))}</div>` : ""}</div>`;
+  }
+
+  function phase3RenderPermissions(content, data) {
+    content.innerHTML = `${phase3Heading("Employee Permissions", "مۆڵەتێن کارمەندان", "صلاحيات الموظفين")}<p class="owner-v2-p3-note">${safe(text("Only the Main Owner can grant Phase 3 access. Existing employee accounts and branch assignments are preserved.", "تەنێ خاوەنێ سەرەکی دکارە مۆڵەتان بدەت. هژمار و لقێن کارمەندان دهێنە پاراستن.", "المالك الرئيسي فقط يمكنه منح صلاحيات المرحلة الثالثة. تبقى حسابات الموظفين وتعييناتهم كما هي."))}</p><div class="owner-v2-p3-list">${(data?.employees || []).map(employee => `<article class="owner-v2-p3-card owner-v2-p3-employee" data-p3-staff-id="${safe(employee.id)}"><strong>${safe(employee.name)} · ${safe(branchName(employee.branchId))}</strong><small>${safe(employee.identifier)}${employee.disabled ? ` · ${safe(text("Disabled", "ناچالاک", "معطل"))}` : ""}</small><div class="owner-v2-p3-permissions">${(data?.permissions || []).map(permission => `<label><input type="checkbox" data-p3-permission="${safe(permission)}" ${employee.permissions.includes(permission) ? "checked" : ""}>${safe(text(permission.replaceAll("_", " ")))}</label>`).join("")}</div><button class="owner-v2-primary" onclick="ownerV2SavePhase3Permissions(this)">${safe(text("Save permissions", "مۆڵەتان پاشەکەفت بکە", "حفظ الصلاحيات"))}</button></article>`).join("")}${data && !data.employees?.length ? `<div class="owner-v2-empty">${safe(text("No employee accounts exist yet."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading employees…"))}</div>` : ""}</div>`;
+  }
+
+  function renderPhase3(content) {
+    const config = phase3Pages[state.page]; if (!config) return;
+    const data = state.phase3Data[state.page];
+    if (data?.needsBranch) { content.innerHTML = `${phase3Heading(config[2], config[3], config[4])}<div class="owner-v2-empty">${safe(text("Choose a store from the top selector to continue.", "بۆ بەردەوامبوون ل ژێرە لقەکێ هەلبژێرە.", "اختر متجراً من القائمة أعلاه للمتابعة."))}</div>`; return; }
+    if (data?.error) { content.innerHTML = `${phase3Heading(config[2], config[3], config[4])}<div class="owner-v2-empty"><strong>${safe(text("This section could not be opened."))}</strong><p>${safe(data.error)}</p><button class="owner-v2-secondary" onclick="ownerV2LoadPhase3()">${safe(text("Retry"))}</button></div>`; return; }
+    if (state.page === "phase3-orders") return phase3RenderOrders(content, data);
+    if (state.page === "phase3-sales") return phase3RenderSales(content, data);
+    if (state.page === "phase3-reports") return phase3RenderReports(content, data);
+    if (state.page === "phase3-expenses") return phase3RenderExpenses(content, data);
+    if (state.page === "phase3-cash") return phase3RenderCash(content, data);
+    if (state.page === "phase3-suppliers") return phase3RenderSuppliers(content, data);
+    if (state.page === "phase3-purchases") return phase3RenderPurchases(content, data);
+    if (state.page === "phase3-invoices") return phase3RenderInvoices(content, data);
+    if (state.page === "phase3-performance") return phase3RenderPerformance(content, data);
+    return phase3RenderPermissions(content, data);
+  }
+
+  async function phase3Action(path, body, success, method = "POST") {
+    try { await api(`phase3/${path}`, { method, body: JSON.stringify(body) }); showToast(text(success, success, success)); await loadPhase3(); return true; }
+    catch (error) { showToast(error.message || text("The change could not be saved.")); return false; }
+  }
+  const phase3Value = id => document.getElementById(id)?.value ?? "";
+  async function phase3ReserveOrderLine(orderId, lineIndex, button) {
+    const row = button?.closest(".owner-v2-p3-reserve");
+    const branchId = row?.querySelector("[data-p3-branch]")?.value;
+    const quantity = Number(row?.querySelector("[data-p3-quantity]")?.value);
+    if (!branchId) return showToast(text("Choose a store first."));
+    if (!Number.isSafeInteger(quantity) || quantity < 1) return showToast(text("Enter a whole reservation quantity greater than zero."));
+    return phase3Action("orders/fulfill", { orderId, lineIndex, branchId, quantity, requestId: id() }, text("Order item reserved."));
+  }
+  function phase3FulfillmentBranchChanged(select) { const input = select?.closest(".owner-v2-p3-reserve")?.querySelector("[data-p3-quantity]"); if (!input) return false; const option = select.selectedOptions?.[0]; const stock = Number(option?.dataset.stock); const max = Number.isSafeInteger(stock) && stock > 0 ? stock : Number(input.max); input.max = String(max); if (Number(input.value) > max) input.value = String(max); return true; }
+  async function phase3Status(fulfillmentId, expectedStatus, status) { return phase3Action("orders/status", { fulfillmentId, expectedStatus, status, requestId: id() }, text("Order fulfillment updated.")); }
+  async function phase3CreateExpense() { return phase3Action("expenses", { branchId: selectedBranch(), category: phase3Value("p3ExpenseCategory"), description: phase3Value("p3ExpenseDescription"), amountIqd: Number(phase3Value("p3ExpenseAmount")), paymentMethod: phase3Value("p3ExpenseMethod"), requestId: id() }, text("Expense saved.")); }
+  async function phase3OpenCash() { return phase3Action("cash-register/open", { branchId: selectedBranch(), openingBalanceIqd: Number(phase3Value("p3CashOpeningAmount")), requestId: id() }, text("Cash register opened.")); }
+  async function phase3CashMovement() { const type = phase3Value("p3CashType"); return phase3Action("cash-register/movement", { branchId: selectedBranch(), direction: type === "deposit" ? "in" : "out", type, amountIqd: Number(phase3Value("p3CashMovementAmount")), requestId: id() }, text("Cash movement recorded.")); }
+  async function phase3CloseCash() { const register = state.phase3Data[state.page]?.open; if (!register) return false; return phase3Action("cash-register/close", { branchId: selectedBranch(), registerId: register.id, closingCountIqd: Number(phase3Value("p3CashCloseAmount")), requestId: id() }, text("Register closed and discrepancy recorded.")); }
+  async function phase3CreateSupplier() { return phase3Action("suppliers", { branchId: selectedBranch(), name: phase3Value("p3SupplierName"), contactName: phase3Value("p3SupplierContact"), phone: phase3Value("p3SupplierPhone"), email: phase3Value("p3SupplierEmail"), notes: phase3Value("p3SupplierNotes"), requestId: id() }, text("Supplier saved.")); }
+  async function phase3CreatePurchase() {
+    const [productId, qrId] = phase3Value("p3PurchaseVariant").split("|");
+    if (!productId || !qrId) return showToast(text("Choose a saved product variant."));
+    return phase3Action("purchases", { branchId: selectedBranch(), supplierId: phase3Value("p3PurchaseSupplier"), supplierInvoiceNumber: phase3Value("p3SupplierInvoiceNo"), lines: [{ productId, qrId, quantity: Number(phase3Value("p3PurchaseQuantity")), unitCostIqd: Number(phase3Value("p3PurchaseUnitCost")) }], requestId: id() }, text("Purchase invoice saved."));
+  }
+  async function phase3ReceivePurchaseItem(button) { const row = button?.closest("[data-p3-item-id]"); return phase3Action("purchases/receive", { purchaseId: row?.dataset.p3PurchaseId, itemId: row?.dataset.p3ItemId, quantity: Number(row?.querySelector("[data-p3-receive]")?.value), requestId: id() }, text("Received goods added to confirmed branch inventory.")); }
+  async function phase3PayPurchase(button, purchaseId) { const row = button?.closest(".owner-v2-p3-card"); return phase3Action("purchases/pay", { purchaseId, amountIqd: Number(row?.querySelector("[data-p3-pay-amount]")?.value), paymentMethod: row?.querySelector("[data-p3-pay-method]")?.value, requestId: id() }, text("Supplier payment recorded.")); }
+  async function phase3SavePermissions(button) { const card = button?.closest("[data-p3-staff-id]"); if (!card) return false; const permissions = [...card.querySelectorAll("[data-p3-permission]:checked")].map(input => input.dataset.p3Permission); return phase3Action("permissions", { staffId: card.dataset.p3StaffId, permissions, requestId: id() }, text("Employee permissions saved."), "PUT"); }
+  async function phase3ViewInvoice(invoiceId) { try { state.invoice = (await api(`phase3/invoices/${encodeURIComponent(invoiceId)}`)).invoice; renderPage(); } catch (error) { showToast(error.message || text("Invoice could not be loaded.")); } }
+  function phase3CloseInvoice() { state.invoice = null; loadPhase3(); }
+  async function phase3ShareInvoice() { const invoice = state.invoice; if (!invoice) return false; const summary = `${invoice.invoiceNumber}\n${invoice.branchName}\n${new Date(invoice.issuedAt).toLocaleString()}\n${phase3Money(invoice.subtotalIqd)}`; try { if (navigator.share) await navigator.share({ title: invoice.invoiceNumber, text: summary }); else await navigator.clipboard.writeText(summary); showToast(text("Invoice details shared.")); return true; } catch { return false; } }
+  function phase3SetPeriod(value) { if (!phase3Periods.some(period => period[0] === value)) return false; state.phase3Period = value; return loadPhase3(); }
+  function phase3CashTypeChanged(value) { const amount = document.getElementById("p3CashMovementAmount"); if (amount) amount.setAttribute("aria-label", value === "deposit" ? text("Deposit amount") : text("Withdrawal amount")); }
+  function phase3Reload() { state.phase3Data[state.page] = null; return loadPhase3(); }
+
   function renderScan(content) {
     if (!can("inventory")) { content.innerHTML = `<div class="owner-v2-page-heading"><h2>${safe(text("Scan & Sell"))}</h2></div><div class="owner-v2-empty">${safe(text("Inventory permission is required to use the scanner."))}</div>`; return; }
     const variant = state.variant;
@@ -286,10 +469,11 @@ var ownerV2FeatureEnabled = false;
     const image = variant.image ? `<img src="${safe(safeImageUrl(variant.image))}" alt="${safe(variant.productName)}">` : `<span class="owner-v2-product-fallback">◇</span>`;
     const stockLabel = selectedStock?.inventoryStatus === "confirmed" ? `${safe(text("Available stock"))}: ${Number(selectedStock.quantity)}` : safe(text("Quantity needs owner review"));
     const max = selectedStock?.inventoryStatus === "confirmed" && selectedStock.quantity != null ? Number(selectedStock.quantity) : 0;
-    return `<article class="owner-v2-sale-card" data-max-stock="${max}"><div class="owner-v2-sale-head">${image}<div><h3>${safe(variant.productName)}</h3><p>${safe(text("Size"))}: ${safe(variant.size || text("One size"))} · ${safe(text("Color"))}: ${safe(variant.colorName || variant.color || "—")}</p><small>${stockLabel}</small></div></div><div class="owner-v2-branch-availability">${branchKeys.map(branchId => { const item = data.branches[branchId]; const assignedHere = assigned === "both" || assigned === branchId; const available = assignedHere && item.inventoryStatus === "confirmed" && Number(item.quantity) > 0; return `<span class="${available ? "available" : "unavailable"}">${available ? "✓" : "×"} ${safe(branchName(branchId))}${item.inventoryStatus !== "confirmed" && assignedHere ? ` · ${safe(text("Needs review"))}` : item.inventoryStatus === "confirmed" ? ` · ${Number(item.quantity)}` : ` · ${safe(text("Not assigned"))}`}</span>`; }).join("")}</div>${state.role === "owner" ? `<label class="owner-v2-sale-branch">${safe(text("Confirm selling store"))}<select id="ownerV2SaleBranch" onchange="ownerV2SelectSaleBranch(this.value)"><option value="">${safe(text("Choose a store"))}</option>${availableBranches.map(branchId => `<option value="${safe(branchId)}" ${selected === branchId ? "selected" : ""}>${safe(branchName(branchId))}</option>`).join("")}</select></label>` : `<div class="owner-v2-sale-branch">${safe(text("Assigned store"))}: ${safe(branchName(state.selectedBranchId))}</div>`}<div class="owner-v2-sale-price"><span>${safe(text("Unit price"))}</span><strong>${safe(formatPrice(Number(variant.unitPrice)))}</strong>${variant.discountPercent ? `<small><s>${safe(formatPrice(Number(variant.originalPrice)))}</s> · −${Number(variant.discountPercent)}%</small>` : ""}</div><label class="owner-v2-sale-qty">${safe(text("Quantity"))}<input id="ownerV2SaleQuantity" type="number" min="1" max="${max}" value="1" inputmode="numeric" ${max < 1 || (state.role === "owner" && !selected) ? "disabled" : ""} oninput="ownerV2UpdateTotal()"></label><div class="owner-v2-sale-total"><span>${safe(text("Sale total"))}</span><strong id="ownerV2SaleTotal">${safe(formatPrice(Number(variant.unitPrice)))}</strong></div><button class="owner-v2-primary" id="ownerV2ConfirmSale" onclick="ownerV2ConfirmSale()" ${max < 1 || (state.role === "owner" && !selected) ? "disabled" : ""}>${safe(text("Confirm Sale"))}</button></article>`;
+    return `<article class="owner-v2-sale-card" data-max-stock="${max}"><div class="owner-v2-sale-head">${image}<div><h3>${safe(variant.productName)}</h3><p>${safe(text("Size"))}: ${safe(variant.size || text("One size"))} · ${safe(text("Color"))}: ${safe(variant.colorName || variant.color || "—")}</p><small>${stockLabel}</small></div></div><div class="owner-v2-branch-availability">${branchKeys.map(branchId => { const item = data.branches[branchId]; const assignedHere = assigned === "both" || assigned === branchId; const available = assignedHere && item.inventoryStatus === "confirmed" && Number(item.quantity) > 0; return `<span class="${available ? "available" : "unavailable"}">${available ? "✓" : "×"} ${safe(branchName(branchId))}${item.inventoryStatus !== "confirmed" && assignedHere ? ` · ${safe(text("Needs review"))}` : item.inventoryStatus === "confirmed" ? ` · ${Number(item.quantity)}` : ` · ${safe(text("Not assigned"))}`}</span>`; }).join("")}</div>${state.role === "owner" ? `<label class="owner-v2-sale-branch">${safe(text("Confirm selling store"))}<select id="ownerV2SaleBranch" onchange="ownerV2SelectSaleBranch(this.value)"><option value="">${safe(text("Choose a store"))}</option>${availableBranches.map(branchId => `<option value="${safe(branchId)}" ${selected === branchId ? "selected" : ""}>${safe(branchName(branchId))}</option>`).join("")}</select></label>` : `<div class="owner-v2-sale-branch">${safe(text("Assigned store"))}: ${safe(branchName(state.selectedBranchId))}</div>`}<label class="owner-v2-sale-branch">${safe(text("Payment method"))}<select id="ownerV2SalePayment" onchange="ownerV2SelectSalePayment(this.value)"><option value="not_recorded" ${state.paymentMethod === "not_recorded" ? "selected" : ""}>${safe(text("Not recorded"))}</option><option value="cash" ${state.paymentMethod === "cash" ? "selected" : ""}>${safe(text("Cash"))}</option><option value="visa" ${state.paymentMethod === "visa" ? "selected" : ""}>${safe(text("Visa"))}</option><option value="fib" ${state.paymentMethod === "fib" ? "selected" : ""}>FIB</option><option value="bank_transfer" ${state.paymentMethod === "bank_transfer" ? "selected" : ""}>${safe(text("Bank transfer"))}</option></select></label><div class="owner-v2-sale-price"><span>${safe(text("Unit price"))}</span><strong>${safe(formatPrice(Number(variant.unitPrice)))}</strong>${variant.discountPercent ? `<small><s>${safe(formatPrice(Number(variant.originalPrice)))}</s> · −${Number(variant.discountPercent)}%</small>` : ""}</div><label class="owner-v2-sale-qty">${safe(text("Quantity"))}<input id="ownerV2SaleQuantity" type="number" min="1" max="${max}" value="1" inputmode="numeric" ${max < 1 || (state.role === "owner" && !selected) ? "disabled" : ""} oninput="ownerV2UpdateTotal()"></label><div class="owner-v2-sale-total"><span>${safe(text("Sale total"))}</span><strong id="ownerV2SaleTotal">${safe(formatPrice(Number(variant.unitPrice)))}</strong></div><button class="owner-v2-primary" id="ownerV2ConfirmSale" onclick="ownerV2ConfirmSale()" ${max < 1 || (state.role === "owner" && !selected) ? "disabled" : ""}>${safe(text("Confirm Sale"))}</button></article>`;
   }
 
   function selectSaleBranch(branchId) { state.selectedSaleBranchId = branchId; if (state.variant) { const host = document.getElementById("ownerV2Content"); if (host) renderScan(host); } }
+  function selectSalePayment(method) { if (["cash", "visa", "fib", "bank_transfer", "not_recorded"].includes(method)) state.paymentMethod = method; }
   function updateTotal() {
     const input = document.getElementById("ownerV2SaleQuantity"), total = document.getElementById("ownerV2SaleTotal"), button = document.getElementById("ownerV2ConfirmSale");
     const qty = Number(input?.value), max = Number(input?.closest(".owner-v2-sale-card")?.dataset.maxStock || 0), price = Number(state.variant?.variant?.unitPrice || 0);
@@ -372,7 +556,7 @@ var ownerV2FeatureEnabled = false;
     const quantity = Number(document.getElementById("ownerV2SaleQuantity")?.value), variant = state.variant.variant;
     state.saving = true; const button = document.getElementById("ownerV2ConfirmSale"); if (button) { button.disabled = true; button.textContent = text("Recording sale…"); }
     try {
-      await api("sales", { method: "POST", body: JSON.stringify({ branchId, productId: variant.productId, qrId: variant.qrId, quantity, operationId: id() }) });
+      await api("sales", { method: "POST", body: JSON.stringify({ branchId, productId: variant.productId, qrId: variant.qrId, quantity, paymentMethod: state.paymentMethod, operationId: id() }) });
       state.variant = null; state.selectedSaleBranchId = ""; state.saving = false; showToast(text("Sale confirmed and branch inventory updated."));
       setTab("scan"); return true;
     } catch (error) { state.saving = false; showToast(error.message || text("The sale was not confirmed. Check stock and try again.")); if (button) button.disabled = false; return false; }
@@ -391,7 +575,7 @@ var ownerV2FeatureEnabled = false;
   }
 
   async function saveReviewLegacy(button) { return saveReview(button); }
-  function navigateTo(page) { state.page = page; if (!page) state.tab = "home"; stopCamera(); renderPage(); if (page === "inventory") loadInventory(); else if (page === "review") loadReview(); else if (page === "transfers") loadProducts().then(loadTransfers); else if (page === "history") loadActivity(); else if (page === "products") loadProducts(); else if (page === "sales") loadSales(); return true; }
+  function navigateTo(page) { state.page = page; if (!page) state.tab = "home"; stopCamera(); renderPage(); if (page === "inventory") loadInventory(); else if (page === "review") loadReview(); else if (page === "transfers") loadProducts().then(loadTransfers); else if (page === "history") loadActivity(); else if (page === "products") loadProducts(); else if (page === "sales") loadSales(); else if (page.startsWith("phase3-")) loadPhase3(page); return true; }
 
   async function refresh() {
     if (!await refreshFlag()) return false;
@@ -424,9 +608,28 @@ var ownerV2FeatureEnabled = false;
   window.ownerV2SaveThreshold = saveThreshold;
   window.ownerV2SubmitTransfer = submitTransfer;
   window.ownerV2SelectSaleBranch = selectSaleBranch;
+  window.ownerV2SelectSalePayment = selectSalePayment;
   window.ownerV2UpdateTotal = updateTotal;
   window.ownerV2ConfirmSale = confirmSale;
   window.ownerV2ToggleTorch = toggleTorch;
+  window.ownerV2LoadPhase3 = phase3Reload;
+  window.ownerV2ReserveOrderLine = phase3ReserveOrderLine;
+  window.ownerV2FulfillmentBranchChanged = phase3FulfillmentBranchChanged;
+  window.ownerV2Phase3Status = phase3Status;
+  window.ownerV2SetPhase3Period = phase3SetPeriod;
+  window.ownerV2CreateExpense = phase3CreateExpense;
+  window.ownerV2OpenCashRegister = phase3OpenCash;
+  window.ownerV2CashMovement = phase3CashMovement;
+  window.ownerV2CloseCashRegister = phase3CloseCash;
+  window.ownerV2CashTypeChanged = phase3CashTypeChanged;
+  window.ownerV2CreateSupplier = phase3CreateSupplier;
+  window.ownerV2CreatePurchase = phase3CreatePurchase;
+  window.ownerV2ReceivePurchaseItem = phase3ReceivePurchaseItem;
+  window.ownerV2PayPurchase = phase3PayPurchase;
+  window.ownerV2SavePhase3Permissions = phase3SavePermissions;
+  window.ownerV2ViewInvoice = phase3ViewInvoice;
+  window.ownerV2CloseInvoice = phase3CloseInvoice;
+  window.ownerV2ShareInvoice = phase3ShareInvoice;
 
   const init = () => { if ((isOwner() || isStaffSession()) && ownerPanel === "dashboard") refreshFlag(); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true }); else setTimeout(init, 0);

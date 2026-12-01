@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
+import { loadApiTestSource } from "./load-api-test-source.mjs";
 import { runInNewContext } from "node:vm";
 import { PushCoordinator } from "../sync-hub/push.mjs";
 import { base64UrlToBytes, bytesToBase64Url, createVapidAuthorization, encryptWebPush, sendWebPush } from "../sync-hub/webpush.mjs";
@@ -634,7 +635,7 @@ async function testStockAndDiscountScheduling() {
 }
 
 async function testPagesOwnerAuthorization() {
-  const apiSource = await readFile(new URL("../functions/api/[[path]].js", import.meta.url), "utf8");
+  const apiSource = await loadApiTestSource();
   const apiUrl = `data:text/javascript;base64,${Buffer.from(apiSource).toString("base64")}`;
   const { onRequest } = await import(apiUrl);
   const token = "local-owner-session-token";
@@ -725,7 +726,7 @@ async function testPagesOwnerAuthorization() {
 }
 
 async function testProductSaveBroadcastOrdering() {
-  const apiSource = await readFile(new URL("../functions/api/[[path]].js", import.meta.url), "utf8");
+  const apiSource = await loadApiTestSource();
   const { onRequest } = await import(`data:text/javascript;base64,${Buffer.from(apiSource).toString("base64")}`);
   const token = "product-save-owner-session";
   const tokenHash = Buffer.from(await webcrypto.subtle.digest("SHA-256", encoder.encode(token))).toString("base64url");

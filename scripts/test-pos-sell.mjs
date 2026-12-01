@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
+import { loadApiTestSource } from "./load-api-test-source.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
-const apiSource = await readFile(new URL("../functions/api/[[path]].js", import.meta.url), "utf8");
+const apiSource = await loadApiTestSource();
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const migration = await readFile(new URL("../migrations/0006_pos_sales.sql", import.meta.url), "utf8");
 for (const [index, script] of [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]).filter(script => script.trim()).entries()) {

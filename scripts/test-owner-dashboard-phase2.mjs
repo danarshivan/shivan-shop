@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
+import { loadApiTestSource } from "./load-api-test-source.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const migration = async name => readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8");
@@ -21,6 +22,7 @@ for (const name of ["0005_staff_accounts.sql", "0006_pos_sales.sql", "0007_owner
 assert.equal(db.prepare("SELECT COUNT(*) AS count FROM product_branch_inventory").get().count, 2);
 assert.equal(db.prepare("SELECT COUNT(*) AS count FROM product_branch_inventory WHERE quantity IS NULL AND inventory_status='needs_review'").get().count, 2, "both starting branch rows remain unknown instead of being derived from shared stock");
 db.exec(await migration("0008_owner_dashboard_phase2.sql"));
+db.exec(await migration("0009_owner_dashboard_phase3.sql"));
 assert.equal(db.prepare("SELECT value FROM shop_state WHERE key='shivan_shop_products'").get().value, productValue, "the additive migration leaves the shared product record byte-for-byte unchanged");
 assert.equal(db.prepare("SELECT role FROM accounts WHERE id=?").get(customerId).role, "customer", "existing customer roles are preserved");
 assert.equal(db.prepare("SELECT COUNT(*) AS count FROM orders WHERE id=?").get(onlineOrderId).count, 1, "existing online orders are preserved");
@@ -47,7 +49,7 @@ class MemoryD1 {
   }
 }
 
-const source = await readFile(new URL("../functions/api/[[path]].js", import.meta.url), "utf8");
+const source = await loadApiTestSource();
 const { onRequest } = await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
 const env = { DB: new MemoryD1(db), OWNER_SETUP_TOKEN: "phase2-isolated-test-token" };
 async function request(path, { method = "GET", body, cookie = "" } = {}) {

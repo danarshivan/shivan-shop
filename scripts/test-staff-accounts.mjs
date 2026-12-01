@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
+import { loadApiTestSource } from "./load-api-test-source.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
@@ -131,7 +132,7 @@ class MemoryD1 {
   }
 }
 
-const apiSource = await readFile(new URL("../functions/api/[[path]].js", import.meta.url), "utf8");
+const apiSource = await loadApiTestSource();
 const apiUrl = `data:text/javascript;base64,${Buffer.from(apiSource).toString("base64")}`;
 const { onRequest } = await import(apiUrl);
 const env = { DB: new MemoryD1(db), OWNER_SETUP_TOKEN: "test-owner-setup-token" };
