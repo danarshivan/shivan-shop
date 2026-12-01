@@ -1349,13 +1349,13 @@ function inventoryVariantView(match) {
 }
 
 function branchInventoryVariantView(match, branchRow) {
-  if (!match || branchRow?.inventory_status !== "confirmed" || !Number.isSafeInteger(Number(branchRow.quantity))) return null;
+  if (!match || branchRow?.inventory_status !== "confirmed" || branchRow.quantity == null || !Number.isSafeInteger(Number(branchRow.quantity))) return null;
   return { ...inventoryVariantView(match), stock: Number(branchRow.quantity), branchId: String(branchRow.branch_id), inventoryStatus: "confirmed" };
 }
 
 async function adjustAssignedBranchInventory(env, account, match, branchRow, qrId, action, quantity, operationId, operationKey) {
   const stock = Number(branchRow?.quantity);
-  if (branchRow?.inventory_status !== "confirmed" || !Number.isSafeInteger(stock) || stock < 0) return json({ error: "The Main Owner must confirm this branch quantity before an employee can change it.", code: "BRANCH_INVENTORY_NEEDS_REVIEW" }, 409);
+  if (branchRow?.inventory_status !== "confirmed" || branchRow.quantity == null || !Number.isSafeInteger(stock) || stock < 0) return json({ error: "The Main Owner must confirm this branch quantity before an employee can change it.", code: "BRANCH_INVENTORY_NEEDS_REVIEW" }, 409);
   if (action === "sale" && quantity > stock) return error(stock === 0 ? "This branch variant is out of stock." : "There is not enough stock in your assigned branch.", 409);
   if (action === "restock" && stock + quantity > 1000000) return error("The resulting branch stock is above the supported limit.", 400);
   const nextStock = action === "sale" ? stock - quantity : stock + quantity;
@@ -1750,7 +1750,7 @@ async function handleOwnerDashboardPhase1(request, env, account, route) {
         const qrId = String(variant?.qrId || "").toLowerCase();
         const branches = Object.fromEntries(["shop1", "shop2"].map(branchId => {
           const saved = inventory.get(phase1InventoryKey(product.id, qrId, branchId));
-          const inventoryStatus = saved?.inventory_status === "confirmed" ? "confirmed" : "needs_review";
+          const inventoryStatus = saved?.inventory_status === "confirmed" && saved.quantity != null && Number.isSafeInteger(Number(saved.quantity)) ? "confirmed" : "needs_review";
           if (inventoryStatus !== "confirmed") needsReview++;
           return [branchId, { quantity: inventoryStatus === "confirmed" ? Number(saved.quantity) : null, inventoryStatus, updatedAt: String(saved?.updated_at || "") }];
         }));
@@ -1790,6 +1790,399 @@ async function handleOwnerDashboardPhase1(request, env, account, route) {
   }
 
   return error("Phase 1 dashboard route not found.", 404);
+}
+
+function ownerV2Uuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(String(value || "").toLowerCase());
+}
+
+function ownerV2ProductInBranch(product, branchId) {
+  return product?.storeAvailability === branchId || product?.storeAvailability === "both";
+}
+
+async function ownerV2Catalog(env) {
+  const saved = await env.DB.prepare("SELECT value FROM shop_state WHERE key=?").bind(PRODUCTS_KEY).first();
+  const products = asJson(saved?.value, null);
+  return Array.isArray(products) ? { saved, products } : null;
+}
+
+function ownerV2BranchFor(url, account, assignedBranchId, required = true) {
+  const requested = url.searchParams.get("branchId") || "";
+  if (account.role === "staff") {
+    if (!assignedBranchId) return { response: error("The Main Owner must assign your store before you can continue.", 403) };
+    if (requested && normalizeStoreBranchId(requested) !== assignedBranchId) return { response: error("You can only access your assigned store.", 403) };
+    return { branchId: assignedBranchId };
+  }
+  if (!requested && !required) return { branchId: "" };
+  const branchId = normalizeStoreBranchId(requested);
+  return branchId ? { branchId } : { response: error("Choose Shivan Shop 1 or Shivan Shop 2.", 400) };
+}
+
+function ownerV2InventoryView(match, saved) {
+  const status = saved?.inventory_status === "confirmed" && saved.quantity != null && Number.isSafeInteger(Number(saved.quantity)) ? "confirmed" : "needs_review";
+  return {
+    productId: String(match.product.id), productName: String(match.product.name || match.product.names?.en || "Product"),
+    image: String(match.product.image || match.product.images?.[0] || ""), qrId: String(match.variant.qrId || "").toLowerCase(),
+    color: String(match.variant.color || ""), size: String(match.variant.size || ""),
+    storeAvailability: String(match.product.storeAvailability || ""), inventoryStatus: status,
+    quantity: status === "confirmed" ? Number(saved.quantity) : null, updatedAt: String(saved?.updated_at || ""),
+  };
+}
+
+function ownerV2Permission(account, permission) {
+  return isMainOwnerAccount(account) || account?.role === "staff" && staffHasPermission(account, permission);
+}
+
+async function handleOwnerDashboardV2(request, env, account, route) {
+  const url = new URL(request.url);
+  if (!account) return error("Sign in to open the Owner Dashboard.", 401);
+  const isMainOwner = isMainOwnerAccount(account);
+  const staffBranchId = account.role === "staff" ? await assignedStaffBranch(env, account.id) : "";
+  if (route === "owner-dashboard/v2/flag" && request.method === "GET") {
+    if (!isMainOwner && !(account.role === "staff" && staffBranchId)) return error("Only an authorized Owner or assigned employee can access this dashboard.", 403);
+    return json({ enabled: await phase1DashboardEnabled(env), role: isMainOwner ? "owner" : "employee", assignedBranchId: staffBranchId || null }, 200, { "Cache-Control": "private, no-store" });
+  }
+  if (!isMainOwner && account.role !== "staff") return error("Only an authorized Owner or assigned employee can access this dashboard.", 403);
+  if (account.role === "staff" && !staffBranchId) return error("The Main Owner must assign your store before you can continue.", 403);
+  if (!await phase1DashboardEnabled(env)) return error("The new Owner Dashboard is not enabled.", 403);
+  if (request.headers.get("Origin") && request.headers.get("Origin") !== url.origin && request.method !== "GET") return error("Cross-origin Owner Dashboard changes are not allowed.", 403);
+
+  if (route === "owner-dashboard/v2/bootstrap" && request.method === "GET") {
+    const catalog = await ownerV2Catalog(env);
+    if (!catalog) return error("The shared product catalog is unavailable.", 503);
+    const savedInventory = await env.DB.prepare("SELECT product_id, branch_id, variant_qr_id, quantity, inventory_status FROM product_branch_inventory").all();
+    const inventory = new Map((savedInventory.results || []).map(row => [phase1InventoryKey(row.product_id, row.variant_qr_id, row.branch_id), row]));
+    const visibleBranches = isMainOwner ? ["shop1", "shop2"] : [staffBranchId];
+    const visibleProducts = isMainOwner ? catalog.products : catalog.products.filter(product => ownerV2ProductInBranch(product, staffBranchId));
+    let reviewCount = 0;
+    for (const product of visibleProducts) for (const variant of product.variants || []) for (const branchId of visibleBranches) {
+      const row = inventory.get(phase1InventoryKey(product.id, variant.qrId, branchId));
+      if (row?.inventory_status !== "confirmed" || row.quantity == null || !Number.isSafeInteger(Number(row.quantity))) reviewCount++;
+    }
+    return json({
+      role: isMainOwner ? "owner" : "employee",
+      branches: isMainOwner ? [{ id: "shop1", name: "Shivan Shop 1" }, { id: "shop2", name: "Shivan Shop 2" }] : [{ id: staffBranchId, name: staffBranchId === "shop1" ? "Shivan Shop 1" : "Shivan Shop 2" }],
+      selectedBranchId: isMainOwner ? "" : staffBranchId,
+      permissions: isMainOwner ? [...STAFF_PERMISSION_KEYS] : (Array.isArray(account.permissions) ? account.permissions : []),
+      productCount: visibleProducts.length,
+      reviewCount,
+    }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/products" && request.method === "GET") {
+    if (!ownerV2Permission(account, "products") && !ownerV2Permission(account, "inventory")) return error("Product or inventory permission is required.", 403);
+    const branch = ownerV2BranchFor(url, account, staffBranchId, false);
+    if (branch.response) return branch.response;
+    const catalog = await ownerV2Catalog(env);
+    if (!catalog) return error("The shared product catalog is unavailable.", 503);
+    const result = catalog.products.filter(product => !branch.branchId || ownerV2ProductInBranch(product, branch.branchId)).map(product => ({
+      id: String(product.id), name: String(product.name || product.names?.en || "Product"), names: product.names || {},
+      image: String(product.image || product.images?.[0] || ""), images: Array.isArray(product.images) ? product.images : [],
+      category: String(product.category || ""), storeAvailability: String(product.storeAvailability || "unspecified"),
+      published: isCustomerProductPublished(product), variants: (product.variants || []).map(variant => ({ qrId: String(variant.qrId || "").toLowerCase(), color: String(variant.color || ""), size: String(variant.size || "") })),
+    }));
+    return json({ products: result }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/inventory" && request.method === "GET") {
+    if (!ownerV2Permission(account, "inventory")) return error("Inventory permission is required.", 403);
+    const branch = ownerV2BranchFor(url, account, staffBranchId);
+    if (branch.response) return branch.response;
+    const catalog = await ownerV2Catalog(env);
+    if (!catalog) return error("The shared product catalog is unavailable.", 503);
+    const stored = await env.DB.prepare("SELECT product_id, branch_id, variant_qr_id, color, size, quantity, inventory_status, updated_at FROM product_branch_inventory WHERE branch_id=?").bind(branch.branchId).all();
+    const rows = new Map((stored.results || []).map(row => [phase1InventoryKey(row.product_id, row.variant_qr_id, row.branch_id), row]));
+    const items = [];
+    for (const product of catalog.products) {
+      if (account.role === "staff" && !ownerV2ProductInBranch(product, branch.branchId)) continue;
+      for (const variant of product.variants || []) {
+        const qrId = String(variant.qrId || "").toLowerCase();
+        const row = rows.get(phase1InventoryKey(product.id, qrId, branch.branchId));
+        items.push(ownerV2InventoryView({ product, variant }, row));
+      }
+    }
+    return json({ branchId: branch.branchId, items, needsReview: items.filter(item => item.inventoryStatus !== "confirmed").length }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/review" && request.method === "GET") {
+    if (!isMainOwner) return error("Only the Main Owner can review branch inventory.", 403);
+    const catalog = await ownerV2Catalog(env);
+    if (!catalog) return error("The shared product catalog is unavailable.", 503);
+    const stored = await env.DB.prepare("SELECT product_id, branch_id, variant_qr_id, color, size, quantity, inventory_status, updated_at FROM product_branch_inventory").all();
+    const rows = new Map((stored.results || []).map(row => [phase1InventoryKey(row.product_id, row.variant_qr_id, row.branch_id), row]));
+    const items = [];
+    for (const product of catalog.products) for (const variant of product.variants || []) {
+      for (const branchId of ["shop1", "shop2"]) {
+        const qrId = String(variant.qrId || "").toLowerCase();
+        const row = rows.get(phase1InventoryKey(product.id, qrId, branchId));
+        const view = ownerV2InventoryView({ product, variant }, row);
+        items.push({ ...view, branchId });
+      }
+    }
+    return json({ items, needsReview: items.filter(item => item.inventoryStatus !== "confirmed").length }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/review" && request.method === "PUT") {
+    if (!isMainOwner) return error("Only the Main Owner can confirm branch inventory.", 403);
+    const body = await request.json().catch(() => null);
+    const productId = String(body?.productId || "").trim();
+    const qrId = parseInventoryQrId(body?.qrId);
+    const branchId = normalizeStoreBranchId(body?.branchId);
+    const quantity = Number(body?.quantity);
+    const expectedUpdatedAt = String(body?.expectedUpdatedAt || "");
+    const requestId = String(body?.requestId || "").toLowerCase();
+    if (Object.keys(body || {}).some(key => !["productId", "qrId", "branchId", "quantity", "expectedUpdatedAt", "requestId"].includes(key))) return error("Only an explicitly reviewed branch quantity can be saved.");
+    if (!productId || !qrId || !branchId || !Number.isSafeInteger(quantity) || quantity < 0 || quantity > 1000000 || expectedUpdatedAt.length > 40 || !ownerV2Uuid(requestId)) return error("Enter and confirm one explicit whole branch quantity.");
+    const catalog = await ownerV2Catalog(env);
+    const match = catalog?.products?.length ? findVariantByQrId(catalog.products, qrId) : null;
+    if (!match || String(match.product.id) !== productId) return error("That product variant no longer matches the shared catalog.", 409);
+    const timestamp = now();
+    const write = expectedUpdatedAt
+      ? env.DB.prepare("UPDATE product_branch_inventory SET quantity=?, inventory_status='confirmed', updated_by=?, updated_at=? WHERE product_id=? AND branch_id=? AND variant_qr_id=? AND updated_at=?")
+        .bind(quantity, account.id, timestamp, productId, branchId, qrId, expectedUpdatedAt)
+      : env.DB.prepare("INSERT INTO product_branch_inventory (product_id, branch_id, variant_qr_id, color, size, quantity, inventory_status, created_at, updated_at, updated_by) SELECT ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ? WHERE EXISTS (SELECT 1 FROM store_branches WHERE id=?) ON CONFLICT(product_id, variant_qr_id, branch_id) DO NOTHING")
+        .bind(productId, branchId, qrId, String(match.variant.color || ""), String(match.variant.size || ""), quantity, timestamp, timestamp, account.id, branchId);
+    try {
+      const results = await env.DB.batch([write, activityLogStatement(env, account, "branch_inventory.confirmed", { branchId, productId, variantQrId: qrId, requestId, onlyIfChanged: true })]);
+      requireD1WriteSuccess(results, "Phase 2 inventory review");
+      if (Number(results?.[0]?.meta?.changes) !== 1) return error("This branch quantity changed on another device. Refresh and review it again.", 409);
+    } catch { return error("The reviewed branch quantity could not be saved.", 503); }
+    await broadcastSync(env);
+    return json({ ok: true, persisted: true, productId, qrId, branchId, quantity, inventoryStatus: "confirmed", updatedAt: timestamp }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/inventory/adjust" && request.method === "POST") {
+    if (!ownerV2Permission(account, "inventory")) return error("Inventory permission is required.", 403);
+    const body = await request.json().catch(() => null);
+    const branchId = normalizeStoreBranchId(body?.branchId);
+    const qrId = parseInventoryQrId(body?.qrId);
+    const productId = String(body?.productId || "").trim();
+    const delta = Number(body?.delta);
+    const requestId = String(body?.requestId || "").toLowerCase();
+    if (Object.keys(body || {}).some(key => !["branchId", "qrId", "productId", "delta", "requestId"].includes(key))) return error("Only a branch stock adjustment can be submitted.");
+    if (!branchId || !qrId || !productId || !Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 999999 || !ownerV2Uuid(requestId)) return error("Choose a variant and a valid stock adjustment.");
+    if (account.role === "staff" && branchId !== staffBranchId) return error("You can only adjust inventory in your assigned store.", 403);
+    const prior = await env.DB.prepare("SELECT actor_id, branch_id, product_id, variant_qr_id, quantity_delta FROM owner_activity_log WHERE request_id=?").bind(requestId).first();
+    if (prior) {
+      if (String(prior.actor_id) !== String(account.id) || prior.branch_id !== branchId || String(prior.product_id) !== productId || String(prior.variant_qr_id).toLowerCase() !== qrId || Number(prior.quantity_delta) !== delta) return error("This stock operation reference was already used.", 409);
+      const current = await env.DB.prepare("SELECT quantity, inventory_status FROM product_branch_inventory WHERE product_id=? AND branch_id=? AND variant_qr_id=?").bind(productId, branchId, qrId).first();
+      return json({ ok: true, duplicate: true, quantity: current?.inventory_status === "confirmed" ? Number(current.quantity) : null });
+    }
+    const catalog = await ownerV2Catalog(env);
+    const match = catalog?.products?.length ? findVariantByQrId(catalog.products, qrId) : null;
+    if (!match || String(match.product.id) !== productId) return error("That product variant no longer matches the shared catalog.", 409);
+    if (!ownerV2ProductInBranch(match.product, branchId)) return error("This product is not assigned to that store.", 403);
+    const current = await env.DB.prepare("SELECT quantity, inventory_status FROM product_branch_inventory WHERE product_id=? AND branch_id=? AND variant_qr_id=?").bind(productId, branchId, qrId).first();
+    if (current?.inventory_status !== "confirmed" || current.quantity == null || !Number.isSafeInteger(Number(current.quantity))) return json({ error: "The Main Owner must review this branch quantity before it can be adjusted.", code: "BRANCH_INVENTORY_NEEDS_REVIEW" }, 409);
+    const next = Number(current.quantity) + delta;
+    if (next < 0) return error("This adjustment would make branch stock negative.", 409);
+    if (next > 1000000) return error("The adjusted quantity exceeds the supported limit.", 400);
+    const timestamp = now();
+    try {
+      const results = await env.DB.batch([
+        env.DB.prepare("UPDATE product_branch_inventory SET quantity=?, updated_by=?, updated_at=? WHERE product_id=? AND branch_id=? AND variant_qr_id=? AND quantity=? AND inventory_status='confirmed'").bind(next, account.id, timestamp, productId, branchId, qrId, Number(current.quantity)),
+        activityLogStatement(env, account, "branch_inventory.adjusted", { branchId, productId, variantQrId: qrId, quantityDelta: delta, requestId, onlyIfChanged: true }),
+      ]);
+      requireD1WriteSuccess(results, "Branch stock adjustment");
+      if (Number(results?.[0]?.meta?.changes) !== 1) return error("Inventory changed on another device. Refresh before retrying.", 409);
+    } catch {
+      const raced = await env.DB.prepare("SELECT actor_id, branch_id, product_id, variant_qr_id, quantity_delta FROM owner_activity_log WHERE request_id=?").bind(requestId).first();
+      if (raced && String(raced.actor_id) === String(account.id) && raced.branch_id === branchId && String(raced.product_id) === productId && String(raced.variant_qr_id).toLowerCase() === qrId && Number(raced.quantity_delta) === delta) return json({ ok: true, duplicate: true, quantity: next });
+      return error("The branch stock adjustment could not be confirmed.", 503);
+    }
+    await broadcastSync(env);
+    return json({ ok: true, duplicate: false, branchId, productId, qrId, delta, quantity: next, updatedAt: timestamp }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/transfers" && request.method === "GET") {
+    if (!ownerV2Permission(account, "inventory")) return error("Inventory permission is required.", 403);
+    const branch = ownerV2BranchFor(url, account, staffBranchId, false);
+    if (branch.response) return branch.response;
+    const result = branch.branchId || !isMainOwner
+      ? await env.DB.prepare("SELECT id, operation_id, actor_id, actor_role, product_id, variant_qr_id, from_branch_id, to_branch_id, quantity, source_before, destination_before, created_at FROM owner_branch_transfers WHERE from_branch_id=? OR to_branch_id=? ORDER BY created_at DESC LIMIT 100").bind(branch.branchId || staffBranchId, branch.branchId || staffBranchId).all()
+      : await env.DB.prepare("SELECT id, operation_id, actor_id, actor_role, product_id, variant_qr_id, from_branch_id, to_branch_id, quantity, source_before, destination_before, created_at FROM owner_branch_transfers ORDER BY created_at DESC LIMIT 100").all();
+    return json({ transfers: result.results || [] }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/transfers" && request.method === "POST") {
+    if (!isMainOwner) return error("Only the Main Owner can transfer stock between stores.", 403);
+    if (!ownerV2Permission(account, "inventory")) return error("Inventory permission is required.", 403);
+    const body = await request.json().catch(() => null);
+    const productId = String(body?.productId || "").trim();
+    const qrId = parseInventoryQrId(body?.qrId);
+    const fromBranchId = normalizeStoreBranchId(body?.fromBranchId);
+    const toBranchId = normalizeStoreBranchId(body?.toBranchId);
+    const quantity = Number(body?.quantity);
+    const operationId = String(body?.operationId || "").toLowerCase();
+    if (Object.keys(body || {}).some(key => !["productId", "qrId", "fromBranchId", "toBranchId", "quantity", "operationId"].includes(key))) return error("Only a reviewed branch transfer can be submitted.");
+    if (!productId || !qrId || !fromBranchId || !toBranchId || fromBranchId === toBranchId || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000 || !ownerV2Uuid(operationId)) return error("Choose two different stores, a product variant, and a valid transfer quantity.");
+    const prior = await env.DB.prepare("SELECT actor_id, product_id, variant_qr_id, from_branch_id, to_branch_id, quantity FROM owner_branch_transfers WHERE operation_id=?").bind(operationId).first();
+    if (prior) {
+      if (String(prior.actor_id) !== String(account.id) || String(prior.product_id) !== productId || String(prior.variant_qr_id).toLowerCase() !== qrId || prior.from_branch_id !== fromBranchId || prior.to_branch_id !== toBranchId || Number(prior.quantity) !== quantity) return error("This transfer reference was already used for a different operation.", 409);
+      return json({ ok: true, duplicate: true, transfer: prior }, 200, { "Cache-Control": "private, no-store" });
+    }
+    const catalog = await ownerV2Catalog(env);
+    const match = catalog?.products?.length ? findVariantByQrId(catalog.products, qrId) : null;
+    if (!match || String(match.product.id) !== productId) return error("That product variant no longer matches the shared catalog.", 409);
+    if (match.product.storeAvailability !== "both") return error("Assign this product to Both Shops before transferring its stock.", 409);
+    const [source, destination] = await Promise.all([
+      env.DB.prepare("SELECT quantity, inventory_status FROM product_branch_inventory WHERE product_id=? AND variant_qr_id=? AND branch_id=?").bind(productId, qrId, fromBranchId).first(),
+      env.DB.prepare("SELECT quantity, inventory_status FROM product_branch_inventory WHERE product_id=? AND variant_qr_id=? AND branch_id=?").bind(productId, qrId, toBranchId).first(),
+    ]);
+    if (source?.inventory_status !== "confirmed" || destination?.inventory_status !== "confirmed" || source.quantity == null || destination.quantity == null || !Number.isSafeInteger(Number(source.quantity)) || !Number.isSafeInteger(Number(destination.quantity))) return json({ error: "Review both store quantities before transferring stock.", code: "BRANCH_INVENTORY_NEEDS_REVIEW" }, 409);
+    if (Number(source.quantity) < quantity) return error("There is not enough confirmed stock in the source store.", 409);
+    if (Number(destination.quantity) + quantity > 1000000) return error("The destination quantity would exceed the supported limit.", 409);
+    const timestamp = now();
+    try {
+      const result = await env.DB.prepare("INSERT INTO owner_branch_transfers (id, operation_id, actor_id, actor_role, product_id, variant_qr_id, from_branch_id, to_branch_id, quantity, source_before, destination_before, created_at) VALUES (?, ?, ?, 'owner', ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(operationId, operationId, account.id, productId, qrId, fromBranchId, toBranchId, quantity, Number(source.quantity), Number(destination.quantity), timestamp).run();
+      requireD1WriteSuccess(result, "Branch stock transfer");
+      if (Number(result?.meta?.changes) !== 1) return error("The stock transfer could not be confirmed.", 409);
+    } catch {
+      const raced = await env.DB.prepare("SELECT actor_id, product_id, variant_qr_id, from_branch_id, to_branch_id, quantity FROM owner_branch_transfers WHERE operation_id=?").bind(operationId).first();
+      if (raced && String(raced.actor_id) === String(account.id) && String(raced.product_id) === productId && String(raced.variant_qr_id).toLowerCase() === qrId && raced.from_branch_id === fromBranchId && raced.to_branch_id === toBranchId && Number(raced.quantity) === quantity) return json({ ok: true, duplicate: true, transfer: raced });
+      return error("The transfer could not be completed. Refresh both store quantities and try again.", 409);
+    }
+    await broadcastSync(env);
+    return json({ ok: true, duplicate: false, transfer: { operationId, productId, qrId, fromBranchId, toBranchId, quantity, createdAt: timestamp } }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/threshold" && request.method === "PUT") {
+    if (!isMainOwner) return error("Only the Main Owner can change low-stock thresholds.", 403);
+    const body = await request.json().catch(() => null);
+    const branchId = normalizeStoreBranchId(body?.branchId);
+    const threshold = Number(body?.threshold);
+    if (Object.keys(body || {}).some(key => !["branchId", "threshold"].includes(key)) || !branchId || !Number.isSafeInteger(threshold) || threshold < 0 || threshold > 1000000) return error("Enter a valid low-stock threshold.");
+    const timestamp = now();
+    const requestId = crypto.randomUUID();
+    const results = await env.DB.batch([
+      env.DB.prepare("INSERT INTO owner_branch_thresholds (branch_id, low_stock_threshold, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(branch_id) DO UPDATE SET low_stock_threshold=excluded.low_stock_threshold, updated_by=excluded.updated_by, updated_at=excluded.updated_at").bind(branchId, threshold, account.id, timestamp),
+      activityLogStatement(env, account, "branch_inventory.threshold_changed", { branchId, requestId, details: { threshold } }),
+    ]);
+    requireD1WriteSuccess(results, "Low-stock threshold");
+    return json({ ok: true, branchId, threshold }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/alerts" && request.method === "GET") {
+    if (!ownerV2Permission(account, "notifications")) return error("Notifications permission is required to view Owner Alerts.", 403);
+    const branch = ownerV2BranchFor(url, account, staffBranchId, false);
+    if (branch.response) return branch.response;
+    const thresholds = await env.DB.prepare("SELECT branch_id, low_stock_threshold FROM owner_branch_thresholds").all();
+    const thresholdMap = new Map((thresholds.results || []).map(row => [row.branch_id, Number(row.low_stock_threshold)]));
+    const branches = branch.branchId ? [branch.branchId] : isMainOwner ? ["shop1", "shop2"] : [staffBranchId];
+    const catalog = await ownerV2Catalog(env);
+    if (!catalog) return error("The shared product catalog is unavailable.", 503);
+    const alerts = [];
+    for (const branchId of branches) {
+      const inventory = await env.DB.prepare("SELECT product_id, variant_qr_id, quantity, inventory_status FROM product_branch_inventory WHERE branch_id=? AND inventory_status='confirmed' AND quantity IS NOT NULL AND quantity<=?").bind(branchId, thresholdMap.get(branchId) ?? 5).all();
+      for (const row of inventory.results || []) {
+        const match = findVariantByQrId(catalog.products, row.variant_qr_id);
+        if (!match || String(match.product.id) !== String(row.product_id) || !ownerV2ProductInBranch(match.product, branchId)) continue;
+        alerts.push({ branchId, productId: String(row.product_id), productName: String(match.product.name || match.product.names?.en || "Product"), qrId: String(row.variant_qr_id), color: String(match.variant.color || ""), size: String(match.variant.size || ""), status: Number(row.quantity) === 0 ? "out_of_stock" : "low_stock", ...(ownerV2Permission(account, "inventory") ? { quantity: Number(row.quantity) } : {}) });
+      }
+    }
+    return json({ alerts, thresholdByBranch: Object.fromEntries(branches.map(id => [id, thresholdMap.get(id) ?? 5])) }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/activity" && request.method === "GET") {
+    if (!ownerV2Permission(account, "inventory") && !ownerV2Permission(account, "reports")) return error("Inventory or reports permission is required to view stock history.", 403);
+    const branch = ownerV2BranchFor(url, account, staffBranchId, false);
+    if (branch.response) return branch.response;
+    const queryBranch = branch.branchId || (isMainOwner ? "" : staffBranchId);
+    const result = queryBranch
+      ? await env.DB.prepare("SELECT l.id, l.actor_id, l.actor_role, l.action, l.branch_id, l.product_id, l.variant_qr_id, l.quantity_delta, l.details_json, l.created_at, COALESCE(a.name,s.name,'Account') AS actor_name FROM owner_activity_log l LEFT JOIN accounts a ON a.id=l.actor_id LEFT JOIN staff_accounts s ON s.id=l.actor_id WHERE l.branch_id=? ORDER BY l.created_at DESC, l.id DESC LIMIT 100").bind(queryBranch).all()
+      : await env.DB.prepare("SELECT l.id, l.actor_id, l.actor_role, l.action, l.branch_id, l.product_id, l.variant_qr_id, l.quantity_delta, l.details_json, l.created_at, COALESCE(a.name,s.name,'Account') AS actor_name FROM owner_activity_log l LEFT JOIN accounts a ON a.id=l.actor_id LEFT JOIN staff_accounts s ON s.id=l.actor_id ORDER BY l.created_at DESC, l.id DESC LIMIT 100").all();
+    return json({ events: (result.results || []).map(row => ({ id: row.id, actorId: row.actor_id, actorRole: row.actor_role, actorName: row.actor_name, action: row.action, branchId: row.branch_id, productId: row.product_id, qrId: row.variant_qr_id, quantityDelta: row.quantity_delta == null ? null : Number(row.quantity_delta), details: asJson(row.details_json, {}), createdAt: row.created_at })) }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/scan" && request.method === "GET") {
+    if (!ownerV2Permission(account, "inventory")) return error("Inventory permission is required to scan products.", 403);
+    const requestedBranch = ownerV2BranchFor(url, account, staffBranchId, false);
+    if (requestedBranch.response) return requestedBranch.response;
+    const qrId = parseInventoryQrId(url.searchParams.get("qr"));
+    if (!qrId) return error("Scan a valid Shivan Shop product QR code.");
+    const catalog = await ownerV2Catalog(env);
+    const match = catalog?.products?.length ? findVariantByQrId(catalog.products, qrId) : null;
+    if (!match || !isCustomerProductPublished(match.product)) return error("This QR code is not linked to a published product.", 404);
+    const priced = posVariantView(match);
+    if (!priced) return error("This product has invalid price information. Correct it before selling.", 409);
+    if (account.role === "staff" && !ownerV2ProductInBranch(match.product, staffBranchId)) return error("This product is not assigned to your store.", 404);
+    const branchIds = isMainOwner ? ["shop1", "shop2"] : [staffBranchId];
+    const branches = {};
+    for (const branchId of branchIds) {
+      const row = await env.DB.prepare("SELECT quantity, inventory_status FROM product_branch_inventory WHERE product_id=? AND branch_id=? AND variant_qr_id=?").bind(String(match.product.id), branchId, qrId).first();
+      branches[branchId] = { inventoryStatus: row?.inventory_status === "confirmed" && row.quantity != null && Number.isSafeInteger(Number(row.quantity)) ? "confirmed" : "needs_review", quantity: row?.inventory_status === "confirmed" && row.quantity != null && Number.isSafeInteger(Number(row.quantity)) ? Number(row.quantity) : null };
+    }
+    const { stock: _legacyStock, ...safePrice } = priced;
+    return json({ variant: safePrice, branches, assignedTo: String(match.product.storeAvailability || "unspecified") }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/sales" && request.method === "GET") {
+    if (!ownerV2Permission(account, "reports")) return error("Reports permission is required to view in-store sales.", 403);
+    const branch = ownerV2BranchFor(url, account, staffBranchId, false);
+    if (branch.response) return branch.response;
+    const selected = branch.branchId || (isMainOwner ? "" : staffBranchId);
+    const result = selected
+      ? await env.DB.prepare("SELECT * FROM owner_branch_sales WHERE branch_id=? ORDER BY created_at DESC LIMIT 100").bind(selected).all()
+      : await env.DB.prepare("SELECT * FROM owner_branch_sales ORDER BY created_at DESC LIMIT 100").all();
+    const aggregate = selected
+      ? await env.DB.prepare("SELECT COUNT(*) AS sales, COALESCE(SUM(quantity),0) AS units, COALESCE(SUM(total_iqd),0) AS revenue FROM owner_branch_sales WHERE branch_id=?").bind(selected).first()
+      : await env.DB.prepare("SELECT COUNT(*) AS sales, COALESCE(SUM(quantity),0) AS units, COALESCE(SUM(total_iqd),0) AS revenue FROM owner_branch_sales").first();
+    return json({ summary: { sales: Number(aggregate?.sales) || 0, units: Number(aggregate?.units) || 0, revenue: Number(aggregate?.revenue) || 0 }, sales: (result.results || []).map(row => ({ id: row.id, branchId: row.branch_id, productId: row.product_id, productName: row.product_name, qrId: row.variant_qr_id, image: row.image_url, color: row.color, size: row.size, quantity: Number(row.quantity), unitPrice: Number(row.unit_price_iqd), originalUnitPrice: Number(row.original_unit_price_iqd), discountPercent: Number(row.discount_percent), total: Number(row.total_iqd), actorId: row.actor_id, actorRole: row.actor_role, createdAt: row.created_at })) }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  if (route === "owner-dashboard/v2/sales" && request.method === "POST") {
+    if (!ownerV2Permission(account, "inventory")) return error("Inventory permission is required to record an in-store sale.", 403);
+    const body = await request.json().catch(() => null);
+    const branchId = normalizeStoreBranchId(body?.branchId);
+    const productId = String(body?.productId || "").trim();
+    const qrId = parseInventoryQrId(body?.qrId);
+    const quantity = Number(body?.quantity);
+    const operationId = String(body?.operationId || "").toLowerCase();
+    if (Object.keys(body || {}).some(key => !["branchId", "productId", "qrId", "quantity", "operationId"].includes(key))) return error("Only a confirmed in-store sale can be submitted.");
+    if (!branchId || !productId || !qrId || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000 || !ownerV2Uuid(operationId)) return error("Confirm the store, product, and a valid whole sale quantity.");
+    if (account.role === "staff" && branchId !== staffBranchId) return error("Employees can sell only from their assigned store.", 403);
+    const prior = await env.DB.prepare("SELECT * FROM owner_branch_sales WHERE operation_id=?").bind(operationId).first();
+    const samePrior = row => row && String(row.actor_id) === String(account.id) && row.branch_id === branchId && String(row.product_id) === productId && String(row.variant_qr_id).toLowerCase() === qrId && Number(row.quantity) === quantity;
+    if (prior) return samePrior(prior) ? json({ ok: true, confirmed: true, duplicate: true, sale: { id: prior.id, branchId: prior.branch_id, productId: prior.product_id, productName: prior.product_name, qrId: prior.variant_qr_id, quantity: Number(prior.quantity), total: Number(prior.total_iqd), createdAt: prior.created_at } }, 200, { "Cache-Control": "private, no-store" }) : error("This sale reference has already been used for a different sale.", 409);
+    const catalog = await ownerV2Catalog(env);
+    if (!catalog) return error("The shared product catalog is unavailable.", 503);
+    const match = findVariantByQrId(catalog.products, qrId);
+    if (!match || String(match.product.id) !== productId || !isCustomerProductPublished(match.product)) return error("That QR code no longer matches a published product.", 404);
+    if (!ownerV2ProductInBranch(match.product, branchId)) return error("This product is not assigned to the selected store.", 403);
+    const branchRow = await env.DB.prepare("SELECT quantity, inventory_status FROM product_branch_inventory WHERE product_id=? AND branch_id=? AND variant_qr_id=?").bind(productId, branchId, qrId).first();
+    if (branchRow?.inventory_status !== "confirmed" || branchRow.quantity == null || !Number.isSafeInteger(Number(branchRow.quantity))) return json({ error: "The Main Owner must confirm this store quantity before it can be sold.", code: "BRANCH_INVENTORY_NEEDS_REVIEW" }, 409);
+    if (quantity > Number(branchRow.quantity)) return error(Number(branchRow.quantity) === 0 ? "This variant is out of stock in this store." : "There is not enough confirmed stock in this store.", 409);
+    const priced = posVariantView(match);
+    if (!priced) return error("This product has invalid pricing. Correct it before selling.", 409);
+    const total = priced.unitPrice * quantity;
+    if (!Number.isSafeInteger(total)) return error("The sale total is above the supported limit.", 400);
+    const ownerRow = isMainOwner ? { id: account.id } : await env.DB.prepare("SELECT id FROM accounts WHERE role='owner' AND lower(identifier)=lower(?)").bind(OWNER_IDENTIFIER).first();
+    if (!ownerRow?.id) return error("The Main Owner account could not be resolved for this sale.", 503);
+    const createdAt = now();
+    const saleId = crypto.randomUUID();
+    const inventoryUpdate = env.DB.prepare("UPDATE product_branch_inventory SET quantity=quantity-?, updated_by=?, updated_at=? WHERE product_id=? AND branch_id=? AND variant_qr_id=? AND inventory_status='confirmed' AND quantity=? AND quantity>=? AND EXISTS (SELECT 1 FROM shop_state WHERE key=? AND value=?)")
+      .bind(quantity, account.id, createdAt, productId, branchId, qrId, Number(branchRow.quantity), quantity, PRODUCTS_KEY, catalog.saved.value);
+    const saleInsert = env.DB.prepare("INSERT INTO owner_branch_sales (id, operation_id, owner_id, actor_id, actor_role, branch_id, product_id, product_name, variant_qr_id, image_url, color, size, quantity, unit_price_iqd, original_unit_price_iqd, discount_percent, total_iqd, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes()=1")
+      .bind(saleId, operationId, ownerRow.id, account.id, isMainOwner ? "owner" : "employee", branchId, productId, priced.productName, qrId, priced.image, priced.color, priced.size, quantity, priced.unitPrice, priced.originalPrice, priced.discountPercent, total, createdAt);
+    const audit = activityLogStatement(env, account, "branch_pos.sale", { branchId, productId, variantQrId: qrId, quantityDelta: -quantity, requestId: operationId, onlyIfChanged: true, details: { saleId, totalIqd: total } });
+    let results;
+    try { results = await env.DB.batch([inventoryUpdate, saleInsert, audit]); requireD1WriteSuccess(results, "Branch Point of Sale"); }
+    catch {
+      const raced = await env.DB.prepare("SELECT * FROM owner_branch_sales WHERE operation_id=?").bind(operationId).first();
+      if (samePrior(raced)) return json({ ok: true, confirmed: true, duplicate: true, sale: { id: raced.id, branchId: raced.branch_id, productId: raced.product_id, productName: raced.product_name, qrId: raced.variant_qr_id, quantity: Number(raced.quantity), total: Number(raced.total_iqd), createdAt: raced.created_at } }, 200, { "Cache-Control": "private, no-store" });
+      return error("The sale could not be confirmed. Refresh the store quantity before retrying.", 409);
+    }
+    if (Number(results?.[0]?.meta?.changes) !== 1 || Number(results?.[1]?.meta?.changes) !== 1 || Number(results?.[2]?.meta?.changes) !== 1) {
+      const raced = await env.DB.prepare("SELECT * FROM owner_branch_sales WHERE operation_id=?").bind(operationId).first();
+      if (samePrior(raced)) return json({ ok: true, confirmed: true, duplicate: true, sale: { id: raced.id, branchId: raced.branch_id, productId: raced.product_id, productName: raced.product_name, qrId: raced.variant_qr_id, quantity: Number(raced.quantity), total: Number(raced.total_iqd), createdAt: raced.created_at } }, 200, { "Cache-Control": "private, no-store" });
+      return error("Inventory changed while this sale was being confirmed. Refresh and try again.", 409);
+    }
+    try { await broadcastSync(env); } catch { /* the confirmed branch quantity is available through refresh */ }
+    return json({ ok: true, confirmed: true, duplicate: false, sale: { id: saleId, branchId, productId, productName: priced.productName, qrId, quantity, unitPrice: priced.unitPrice, total, createdAt }, remainingStock: Number(branchRow.quantity) - quantity }, 200, { "Cache-Control": "private, no-store" });
+  }
+
+  return error("Phase 2 dashboard route not found.", 404);
 }
 
 async function handleStaffAccounts(request, env, account, route, secure) {
@@ -2656,6 +3049,7 @@ export async function onRequest({ request, env }) {
   }
   if (route.startsWith("auth/")) return handleAuth(request, env, route, secure);
   const account = await currentAccount(request, env);
+  if (route === "owner-dashboard/v2" || route.startsWith("owner-dashboard/v2/")) return handleOwnerDashboardV2(request, env, account, route);
   if (route === "owner-dashboard/phase1" || route.startsWith("owner-dashboard/phase1/")) return handleOwnerDashboardPhase1(request, env, account, route);
   if (route === "staff-accounts" || route.startsWith("staff-accounts/")) return handleStaffAccounts(request, env, account, route, secure);
   if (route.startsWith("push/")) return handleOwnerPush(request, env, account, route, url);

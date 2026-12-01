@@ -12,6 +12,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/owner-dashboard-v2.css">
+<script defer src="/owner-dashboard-v2.js"></script>
 <script>window.__SHIVAN_STARTUP_STARTED_AT=performance.now();</script>
 
 <style>
@@ -11880,6 +11882,10 @@ function completeOwnerNestedEditNavigation(parentSnapshot,form){
 }
 
 function renderOwnerPanel(section=ownerPanel,options={}){
+  if(section==="phase2"&&((!isOwner()&&!isStaffSession())||!ownerV2FeatureEnabled)){
+    showToast(ownerDashboardText("The new Owner Dashboard is unavailable while its feature flag is off.","داشبۆردا نوو نە چالاکە دەمێ نیشانەیێ ناچالاک بیت.","لوحة المالك الجديدة غير متاحة ما دامت الميزة معطلة."));
+    return false;
+  }
   if(section==="phase1"&&(!isOwner()||!ownerPhase1FeatureEnabled)){
     showToast(ownerDashboardText("The separate dashboard is available only to the Main Owner when its feature flag is enabled.","داشبۆردا جودا تەنێ ژ بۆ خاوەنێ سەرەکی و دەمێ feature flag چالاک بیت بەردەستە.","اللوحة المنفصلة متاحة للمالك الرئيسي فقط عند تفعيل الميزة."));
     return false;
@@ -11889,7 +11895,7 @@ function renderOwnerPanel(section=ownerPanel,options={}){
     return false;
   }
   const route=ownerPanelRoute(section);
-  if(!isOwner()&&!canAccessOwnerRoute(section)){
+  if(!isOwner()&&!canAccessOwnerRoute(section)&&!(section==="phase2"&&isStaffSession())){
     showToast("This account does not have access to that section.");
     if(!isStaffSession())openView("home");
     return false;
@@ -11910,8 +11916,10 @@ function renderOwnerPanel(section=ownerPanel,options={}){
   ensureOwnerDashboardShell(box);
   if(previousPanel==="inventory"&&route.panel!=="inventory"){ownerInventoryRenderGeneration++;stopOwnerQrScanner();}
   if(previousPanel==="pos-sell"&&route.panel!=="pos-sell"){stopOwnerPosScanner();ownerPosScannedVariant=null;ownerPosOperationId="";ownerPosSaleConfirmed=false;}
+  if(previousPanel==="phase2"&&route.panel!=="phase2")stopOwnerV2Camera();
   ownerPanel=route.panel;
   ownerDashboardNavKey=route.nav;
+  document.querySelector?.(".app")?.classList.toggle("owner-v2-active",route.panel==="phase2");
   if(isStaffSession()&&route.panel==="products"){ownerProductMode="list";editingProductId=null;}
   else if(isStaffSession()&&route.panel==="products"){ownerProductMode="list";editingProductId=null;}else if(route.panel==="products"&&route.nav==="categories"){ownerProductMode="categories";editingProductId=null;}
   if(!options.historyRestore&&route.panel==="products"&&route.nav==="discounts"&&ownerProductMode!=="form"){ownerProductMode="list";editingProductId=null;}
@@ -11939,6 +11947,7 @@ function renderOwnerPanel(section=ownerPanel,options={}){
     if(isOwner())dashboard.insertAdjacentHTML("afterbegin",ownerPosPrimaryActionMarkup());
     if(ownerNavigationLedger.hasBack())dashboard.insertAdjacentHTML("afterbegin",ownerNavigationHeaderMarkup());
   }else if(route.panel==="pos-sell")renderOwnerPosSell(sectionBox);
+  else if(route.panel==="phase2")renderOwnerDashboardV2(sectionBox);
   else if(route.panel==="products")renderOwnerProducts(sectionBox);
   else if(route.panel==="ads")renderOwnerAds(sectionBox);
   else if(route.panel==="orders")renderOwnerOrders(sectionBox);
@@ -11958,9 +11967,10 @@ function renderOwnerPanel(section=ownerPanel,options={}){
   else if(route.panel==="customers")renderOwnerCustomers(sectionBox);
   else if(route.panel==="analytics")renderOwnerAnalytics(sectionBox);
   else if(route.panel==="reports")renderOwnerReports(sectionBox);
-  if(route.panel!=="dashboard"&&route.panel!=="pos-sell")sectionBox.insertAdjacentHTML("afterbegin",ownerNavigationHeaderMarkup());
+  if(route.panel!=="dashboard"&&route.panel!=="pos-sell"&&route.panel!=="phase2")sectionBox.insertAdjacentHTML("afterbegin",ownerNavigationHeaderMarkup());
   renderOwnerDashboardNavigation();
   if(route.panel==="dashboard"&&isOwner())refreshOwnerPhase1Flag();
+  if(route.panel==="dashboard"&&(isOwner()||isStaffSession()))window.refreshOwnerPhase2Flag?.();
   if(route.focus&&!options.historyRestore)scrollOwnerTo(route.focus);
   else if(ownerViewActive){
     const restorePosition=options.resetOwnerScroll?{windowY:0,viewTop:0,authTop:0}:navigationEntry?.position||positionBeforeRender;
@@ -12112,6 +12122,7 @@ function ownerPanelRoute(section){
   const routes={
     dashboard:{panel:"dashboard",nav:"dashboard"},
     phase1:{panel:"phase1",nav:"phase1"},
+    phase2:{panel:"phase2",nav:"phase2"},
     "pos-sell":{panel:"pos-sell",nav:"pos-sell"},
     products:{panel:"products",nav:"products"},
     categories:{panel:"products",nav:"categories"},

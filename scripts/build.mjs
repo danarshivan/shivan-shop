@@ -18,6 +18,9 @@ for (const file of ["qrcode-generator.js", "qrcode-generator-LICENSE.txt", "jsQR
 for (const file of ["service-worker.js", "manifest.webmanifest", "push-icon.svg", "luxury-theme.css", "ios-app-theme.css"]) {
   await copyFile(resolve(root, file), resolve(output, file));
 }
+for (const file of ["owner-dashboard-v2.js", "owner-dashboard-v2.css"]) {
+  await copyFile(resolve(root, file), resolve(output, file));
+}
 const brandOutput=resolve(output,"assets","branding");
 await mkdir(brandOutput,{recursive:true});
 await copyFile(resolve(root,"assets","branding","shivan-shop-splash.jpg"),resolve(brandOutput,"shivan-shop-splash.jpg"));
