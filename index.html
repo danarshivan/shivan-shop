@@ -3790,6 +3790,16 @@ html.detail-view-open #homeMenuPanel .home-menu-language-control{display:none!im
 .nav-item>span[id$="Label"]{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:clip;line-height:1.1}
 @media(max-width:380px){.bottom-nav{padding-left:2px;padding-right:2px}.nav-item{gap:2px;font-size:clamp(8px,2.4vw,9px)}.nav-item .nav-icon{width:20px;height:20px}}
 @media(min-width:381px) and (max-width:430px){.nav-item{font-size:9px}.nav-item .nav-icon{width:21px;height:21px}}
+.customer-rewards-panel{display:grid;gap:10px;margin-top:16px;padding:13px;border:1px solid color-mix(in srgb,var(--shop-secondary,#b49aff) 34%,#302743);border-radius:15px;background:linear-gradient(145deg,color-mix(in srgb,var(--shop-card-background,#0b0e18) 88%,var(--shop-primary,#8966ff) 12%),var(--shop-card-background,#0b0e18));color:var(--shop-text,#fff)}
+.customer-rewards-panel[hidden]{display:none!important}
+.customer-rewards-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.customer-rewards-panel-heading>div{display:grid;gap:4px;min-width:0}
+.customer-rewards-panel-heading p{margin:0;color:var(--shop-secondary-text,#aaa2b7);font-size:11px;line-height:1.4}
+.customer-rewards-balance{flex:none;color:#c6a5ff;font-size:24px;font-variant-numeric:tabular-nums}
+.customer-rewards-history{display:grid;gap:6px;max-height:250px;overflow:auto;overscroll-behavior:contain}
+.customer-reward-history-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:8px 9px;border:1px solid rgba(151,122,215,.16);border-radius:10px;background:rgba(6,8,16,.42)}
+.customer-reward-history-row>span{display:grid;gap:3px;min-width:0}.customer-reward-history-row strong{font-size:11px}.customer-reward-history-row small{color:var(--shop-secondary-text,#aaa2b7);font-size:9px;overflow-wrap:anywhere}
+.customer-reward-history-row b{flex:none;font-size:12px;font-variant-numeric:tabular-nums}.customer-reward-history-row b.positive{color:#83d89a}.customer-reward-history-row b.negative{color:#e3a2b0}.customer-rewards-empty{margin:0;color:var(--shop-secondary-text,#aaa2b7);font-size:11px}
 </style>
 <link rel="stylesheet" href="/ios-app-theme.css">
 <style id="shivan-menu-viewport-and-scroll-fix">
@@ -4475,6 +4485,11 @@ html.detail-view-open .language-switcher{display:none!important}
 
       </div>
 
+      <section id="customerRewardsPanel" class="customer-rewards-panel" aria-labelledby="customerRewardsHeading" hidden>
+        <div class="customer-rewards-panel-heading"><div><strong id="customerRewardsHeading">Rewards &amp; points</strong><p id="customerRewardsStatus" role="status" aria-live="polite">Loading rewards…</p></div><strong id="customerRewardsBalance" class="customer-rewards-balance">—</strong></div>
+        <div id="customerRewardsHistory" class="customer-rewards-history" aria-live="polite"></div>
+      </section>
+
       <section id="customerPushSettings" class="customer-push-settings" aria-labelledby="customerPushHeading" hidden>
         <div class="customer-push-heading"><strong id="customerPushHeading">Shivan Shop notifications</strong><p>Receive new arrivals, discounts, special offers, and important shop announcements on this device.</p></div>
         <p id="customerPushStatus" class="customer-push-status" role="status" aria-live="polite"></p>
@@ -4714,7 +4729,7 @@ html.detail-view-open .language-switcher{display:none!important}
     </div>
 
     <div id="checkoutDeliveryZoneField" class="field" hidden></div>
-    <div id="checkoutPriceSummary" class="checkout-price-summary" aria-live="polite"></div>
+    <section id="checkoutPhase4Offers" class="checkout-phase4-offers" aria-label="Rewards and promo codes"><label for="checkoutPromoCode">Promo code</label><div class="checkout-phase4-row"><input id="checkoutPromoCode" class="checkout-input" maxlength="40" autocomplete="off" placeholder="Enter a promo code"><button type="button" onclick="applyCheckoutPhase4Offers()">Apply</button></div><label for="checkoutRedeemPoints">Use reward points</label><div class="checkout-phase4-row"><input id="checkoutRedeemPoints" class="checkout-input" type="number" min="0" step="1" value="0" inputmode="numeric"><button type="button" onclick="applyCheckoutPhase4Offers()">Apply</button></div><p id="checkoutPhase4Status" role="status" aria-live="polite"></p></section><div id="checkoutPriceSummary" class="checkout-price-summary" aria-live="polite"></div>
     <aside id="checkoutStoreInfo" class="checkout-store-info" hidden aria-live="polite"></aside>
 
     <fieldset class="payment-methods">
@@ -5625,6 +5640,7 @@ let ownerProductWorkflowId="";
 let ownerAdWorkflowId="";
 let profileSavePending=false;
 let checkoutSubmitting=false;
+let checkoutPhase4PromoCode="",checkoutPhase4RequestedPoints=0,checkoutPhase4Quote=null,checkoutPhase4QuoteGeneration=0;
 let checkoutOrderId="";
 let checkoutCartSignature="";
 let ownerDeliveryZonesDraft=[];
@@ -6720,12 +6736,32 @@ function renderCheckoutDeliveryOptions(){
 }
 function updateCheckoutPriceSummary(){
   const box=document.getElementById("checkoutPriceSummary");if(!box)return false;
-  const cart=getCart(),subtotal=cart.reduce((sum,item)=>sum+(cartItemPricing(item).finalPrice*(Number(item.qty)||1)),0),info=normalizeOwnerAppearance(ownerAppearance),selection=getCheckoutDeliverySelection(),active=info.deliveryChargingEnabled&&info.deliveryZones.length>0,fee=active?(selection?.fee||0):0,total=subtotal+fee;
+  const cart=getCart(),localSubtotal=cart.reduce((sum,item)=>sum+(cartItemPricing(item).finalPrice*(Number(item.qty)||1)),0),info=normalizeOwnerAppearance(ownerAppearance),selection=getCheckoutDeliverySelection(),active=info.deliveryChargingEnabled&&info.deliveryZones.length>0,fee=active?(selection?.fee||0):0,quote=checkoutPhase4Quote?.signature===currentCheckoutPhase4Signature()?checkoutPhase4Quote:null,subtotal=Number(quote?.subtotalIqd)||localSubtotal,promoDiscount=Number(quote?.promo?.promoDiscountIqd)||0,pointsDiscount=Number(quote?.loyalty?.pointValueIqd)||0,total=subtotal-promoDiscount-pointsDiscount+fee;
   const rows=['<div class="checkout-price-row"><span>'+ownerSettingsTranslation("Items subtotal","کۆیا بەرهەمان","مجموع المنتجات")+'</span><strong>'+escapeHtml(formatPrice(subtotal))+'</strong></div>'];
+  if(promoDiscount)rows.push('<div class="checkout-price-row"><span>'+ownerSettingsTranslation("Promo discount","داشکاندنا کۆدێ","خصم الرمز")+'</span><strong>−'+escapeHtml(formatPrice(promoDiscount))+'</strong></div>');
+  if(pointsDiscount)rows.push('<div class="checkout-price-row"><span>'+ownerSettingsTranslation("Reward points","خاڵێن خەڵاتی","نقاط المكافآت")+'</span><strong>−'+escapeHtml(formatPrice(pointsDiscount))+'</strong></div>');
   if(active)rows.push('<div class="checkout-price-row"><span>'+ownerSettingsTranslation("Delivery fee","خەرجییا گەهاندنێ","رسوم التوصيل")+(selection?" · "+escapeHtml(selection.name):"")+'</span><strong>'+escapeHtml(selection?formatPrice(fee):"—")+'</strong></div>');
   rows.push('<div class="checkout-price-row checkout-price-total"><span>'+ownerSettingsTranslation("Total","کۆ","الإجمالي")+'</span><strong>'+escapeHtml(active&&!selection?"—":formatPrice(total))+'</strong></div>');
   if(active&&!selection)rows.push('<p class="owner-settings-status">'+ownerSettingsTranslation("Choose a configured zone to see the final total.","بۆ دیتنا کۆیا دوماهی ناڤچەیەکا ڕێکخستی هەلبژێرە.","اختر منطقة محددة لعرض الإجمالي النهائي.")+'</p>');
   box.innerHTML=rows.join("");return true;
+}
+function currentCheckoutPhase4Signature(){return JSON.stringify({cart:currentCheckoutCartSignature(),promo:checkoutPhase4PromoCode,points:checkoutPhase4RequestedPoints});}
+async function refreshCheckoutPhase4Quote(){
+  const status=document.getElementById("checkoutPhase4Status"),field=document.getElementById("checkoutPhase4Offers");
+  if(!field||!getCart().length||!cloudMode||!(currentUser||cloudAccount)){checkoutPhase4Quote=null;updateCheckoutPriceSummary();return false;}
+  const generation=++checkoutPhase4QuoteGeneration,signature=currentCheckoutPhase4Signature();if(status)status.textContent=ownerSettingsTranslation("Checking available rewards and promotions…","خاڵ و داشکاندن دهێنە پشکنین…","جارٍ التحقق من المكافآت والعروض…");
+  try{
+    const quote=await cloudRequest("/api/phase4/quote",{method:"POST",body:JSON.stringify({items:getCart().map(item=>({productId:item.productId,qty:item.qty})),promoCode:checkoutPhase4PromoCode,loyaltyRedemptionPoints:checkoutPhase4RequestedPoints})});
+    if(generation!==checkoutPhase4QuoteGeneration||signature!==currentCheckoutPhase4Signature())return false;
+    checkoutPhase4Quote={...quote,signature};const points=checkoutPhase4Quote.loyalty||{};const pointsInput=document.getElementById("checkoutRedeemPoints");if(pointsInput){pointsInput.max=String(Number(points.balance)||0);pointsInput.disabled=!points.enabled;pointsInput.placeholder=points.enabled?String(Number(points.balance)||0):ownerSettingsTranslation("Not configured","نەهاتە ڕێکخستن","غير مفعلة");}
+    if(status)status.textContent=points.enabled?ownerSettingsTranslation("Available points: "+(Number(points.balance)||0),"خاڵێن بەردەست: "+(Number(points.balance)||0),"النقاط المتاحة: "+(Number(points.balance)||0)):ownerSettingsTranslation("Rewards are not configured yet.","خەڵات هێشتا نەهاتینە ڕێکخستن.","لم يتم إعداد المكافآت بعد.");
+    updateCheckoutPriceSummary();updateCheckoutFibPaymentUi();return true;
+  }catch(error){if(generation===checkoutPhase4QuoteGeneration){checkoutPhase4Quote=null;if(status)status.textContent=String(error.message||ownerSettingsTranslation("The promotion or points could not be verified.","داشکاندن یان خاڵ نەهاتنە پشتڕاستکرن.","تعذر التحقق من العرض أو النقاط."));updateCheckoutPriceSummary();}return false;}
+}
+async function applyCheckoutPhase4Offers(){
+  const prior=currentCheckoutPhase4Signature();checkoutPhase4PromoCode=String(document.getElementById("checkoutPromoCode")?.value||"").trim();checkoutPhase4RequestedPoints=Math.floor(Number(document.getElementById("checkoutRedeemPoints")?.value)||0);
+  if(checkoutPhase4RequestedPoints<0||checkoutPhase4RequestedPoints>1000000000){showToast(ownerSettingsTranslation("Enter a valid whole points amount.","ژمارەکا دروستا یا خاڵان بنڤیسە.","أدخل عدداً صحيحاً من النقاط."));return false;}
+  checkoutPhase4Quote=null;if(checkoutCartSignature&&prior!==currentCheckoutPhase4Signature())resetCheckoutFibSession();return refreshCheckoutPhase4Quote();
 }
 function handleCartDeliveryZoneChange(value){
   const selected=String(value||""),checkoutSelect=document.getElementById("checkoutDeliveryZone");
@@ -6733,6 +6769,7 @@ function handleCartDeliveryZoneChange(value){
   const next=currentCheckoutCartSignature();
   if(checkoutCartSignature&&checkoutCartSignature!==next)resetCheckoutFibSession();
   updateCheckoutPriceSummary();
+  refreshCheckoutPhase4Quote();
   updateCheckoutFibPaymentUi();
   renderCart();
 }
@@ -6743,6 +6780,7 @@ function handleCheckoutDeliveryZoneChange(){
   const next=currentCheckoutCartSignature();
   if(checkoutCartSignature&&checkoutCartSignature!==next)resetCheckoutFibSession();
   updateCheckoutPriceSummary();
+  refreshCheckoutPhase4Quote();
   updateCheckoutFibPaymentUi();
   renderCart();
 }
@@ -11350,7 +11388,7 @@ function changeCartQty(id,delta){
 
 function currentCheckoutCartSignature(){
   const items=getCart().map(item=>[Number(item.productId),String(item.size||""),normalizeHexColor(item.color),Number(item.qty)||1]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
-  return JSON.stringify({items,deliveryZoneId:selectedCheckoutDeliveryZoneId()});
+  return JSON.stringify({items,deliveryZoneId:selectedCheckoutDeliveryZoneId(),promoCode:checkoutPhase4PromoCode,loyaltyRedemptionPoints:checkoutPhase4RequestedPoints});
 }
 
 function checkoutFibSessionKey(){
@@ -11422,6 +11460,7 @@ function openCheckout(){
 
   document.getElementById("checkoutPhone").value=
     currentUser?.identifier || "";
+  const promoInput=document.getElementById("checkoutPromoCode"),pointsInput=document.getElementById("checkoutRedeemPoints");if(promoInput)promoInput.value=checkoutPhase4PromoCode;if(pointsInput)pointsInput.value=String(checkoutPhase4RequestedPoints);
 
   document.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(input=>input.checked=false);
   renderCheckoutStoreInfo();
@@ -11432,6 +11471,7 @@ function openCheckout(){
 
   document.getElementById("checkoutModal")
     .classList.add("show");
+  refreshCheckoutPhase4Quote();
   if(checkoutFibPayment)refreshCheckoutFibPaymentStatus();
 
 }
@@ -11479,6 +11519,8 @@ async function startFibPayment(){
     const payment=await cloudRequest("/api/fib/create-payment",{method:"POST",body:JSON.stringify({
       orderId:checkoutOrderId,
       deliveryZoneId:selectedCheckoutDeliveryZoneId(),
+      promoCode:checkoutPhase4PromoCode,
+      loyaltyRedemptionPoints:checkoutPhase4RequestedPoints,
       items:cart.map(item=>({productId:item.productId,size:item.size,color:normalizeHexColor(item.color),qty:item.qty}))
     })});
     checkoutFibPayment={paymentId:payment.paymentId,personalAppLink:payment.personalAppLink,amount:Number(payment.amount),status:String(payment.status||"UNPAID").toUpperCase(),validUntil:payment.validUntil||""};
@@ -11552,11 +11594,11 @@ async function placeOrder(autoFib=false){
   const cart=getCart(),requested=new Map();
   cart.forEach(item=>{const key=JSON.stringify([item.productId,item.size,normalizeHexColor(item.color)]),entry=requested.get(key)||{productId:item.productId,size:item.size,color:normalizeHexColor(item.color),quantity:0};entry.quantity+=Number(item.qty)||0;requested.set(key,entry);});
   for(const entry of requested.values()){const product=products.find(item=>item.id===entry.productId);if(!product||entry.quantity>variantStock(product,entry.color,entry.size)){showToast("ژمارا لە بەردەست کێمترە؛ سەبەت نوێ بکە.");return;}}
-  const subtotal=cart.reduce((sum,item)=>sum+(cartItemPricing(item).finalPrice*(Number(item.qty)||1)),0),deliveryFee=delivery.fee,total=subtotal+deliveryFee;
+  const subtotal=cart.reduce((sum,item)=>sum+(cartItemPricing(item).finalPrice*(Number(item.qty)||1)),0),deliveryFee=delivery.fee,phase4Quote=checkoutPhase4Quote?.signature===currentCheckoutPhase4Signature()?checkoutPhase4Quote:null,promoDiscountIqd=Number(phase4Quote?.promo?.promoDiscountIqd)||0,loyaltyDiscountIqd=Number(phase4Quote?.loyalty?.pointValueIqd)||0,total=subtotal-promoDiscountIqd-loyaltyDiscountIqd+deliveryFee;
   if(!Number.isSafeInteger(total)){showToast(ownerDashboardText("The order total is invalid.","کۆیا داخوازی نەدروستە.","إجمالي الطلب غير صالح."));return;}
   if(paymentMethod==="fib"&&checkoutFibPayment?.status!=="PAID"){showToast(translateText("تکایە پێش داخوازی، دوگمەیا پارەدانا FIB لێبدە."));return;}
   const orders=getOrders(),orderId=paymentMethod==="fib"&&checkoutOrderId?checkoutOrderId:"S"+Date.now()+Math.random().toString(36).slice(2,8);
-  const order={id:orderId,userId:currentUser.id,date:new Date().toLocaleString("ku-IQ"),createdAt:new Date().toISOString(),items:cart.map(cartItemCheckoutSnapshot),subtotal,deliveryZoneId:delivery.id,deliveryZoneName:delivery.name,deliveryFee,total,name,phone,city,area,address,paymentMethod,receiptImage:"",fibPaymentId:paymentMethod==="fib"?(checkoutFibPayment?.paymentId||""):"",paymentStatus:paymentMethod==="fib"?"PAID":"",status:"لە چاوەڕوانی"};
+  const order={id:orderId,userId:currentUser.id,date:new Date().toLocaleString("ku-IQ"),createdAt:new Date().toISOString(),items:cart.map(cartItemCheckoutSnapshot),subtotal,promoCode:phase4Quote?.promo?.promoCode||checkoutPhase4PromoCode,loyaltyRedemptionPoints:Number(phase4Quote?.loyalty?.requestedPoints)||0,deliveryZoneId:delivery.id,deliveryZoneName:delivery.name,deliveryFee,total,name,phone,city,area,address,paymentMethod,receiptImage:"",fibPaymentId:paymentMethod==="fib"?(checkoutFibPayment?.paymentId||""):"",paymentStatus:paymentMethod==="fib"?"PAID":"",status:"لە چاوەڕوانی"};
   orders.unshift(order);
   if(cloudMode){
     checkoutSubmitting=true;const submitButton=document.querySelector("#checkoutModal .main-btn");if(submitButton)submitButton.disabled=true;
@@ -11567,7 +11609,7 @@ async function placeOrder(autoFib=false){
   for(const entry of requested.values()){const product=products.find(item=>item.id===entry.productId);if(product?.inventoryAvailabilityOnly===true)continue;const variant=product?.variants.find(item=>item.color===entry.color&&item.size===entry.size);if(variant)variant.stock=Math.max(0,Number(variant.stock)-entry.quantity);if(product)refreshProductTotalStock(product);}
   saveProducts();localStorage.setItem(ORDERS_KEY,JSON.stringify(orders));saveCart([]);
   try{sessionStorage.removeItem(checkoutFibSessionKey());}catch(error){}
-  checkoutFibPayment=null;closeModal("checkoutModal");renderOrders();renderProducts(products);openView("cart");showToast("داخوازی بە سەرکەفتی نێردرا ❤️");
+  checkoutFibPayment=null;checkoutPhase4PromoCode="";checkoutPhase4RequestedPoints=0;checkoutPhase4Quote=null;closeModal("checkoutModal");renderOrders();renderProducts(products);openView("cart");showToast("داخوازی بە سەرکەفتی نێردرا ❤️");
 }
 
 let customerOrdersFilter="all";
@@ -14679,7 +14721,7 @@ function updateProfile(){
   const profileOwnerLabel=document.getElementById("profileOwnerDashboardLabel");
   if(profileOwnerLabel)profileOwnerLabel.textContent=customerUiText("Owner Dashboard","داشبۆردا خاوەن","لوحة المالك");
 
-  if(!currentUser){refreshCustomerPushControls();return;}
+  if(!currentUser){refreshCustomerPushControls();refreshCustomerRewards();return;}
 
   document.getElementById("profileName")
     .textContent=currentUser.name;
@@ -14703,7 +14745,34 @@ function updateProfile(){
   if(ordersNavigation)ordersNavigation.hidden=true;
 
   refreshCustomerPushControls();
+  refreshCustomerRewards();
 
+}
+
+function customerRewardEventLabel(type){
+  const labels={pending:customerUiText("Pending","لە چاوەڕوانی","معلقة"),earned:customerUiText("Earned","وەرگیرا","مكتسبة"),redeemed:customerUiText("Redeemed","بەکارئینان","مستخدمة"),reversed:customerUiText("Reversed","ڤەگەڕای","معكوسة"),expired:customerUiText("Expired","بەسەرچوو","منتهية")};
+  return labels[String(type||"")]||customerUiText("Points activity","چالاکییا خاڵان","حركة النقاط");
+}
+async function refreshCustomerRewards(){
+  const panel=document.getElementById("customerRewardsPanel");if(!panel)return false;
+  const account=currentUser||cloudAccount,isCustomer=Boolean(account&&String(account.role||"").toLowerCase()==="customer"&&!isOwner()&&!isStaffSession());
+  if(!cloudMode||!isCustomer){panel.hidden=true;panel.dataset.loading="false";panel.dataset.accountId="";return false;}
+  const accountId=String(account.id||"");panel.hidden=false;
+  if(panel.dataset.accountId===accountId&&panel.dataset.loading==="true")return false;
+  if(panel.dataset.accountId===accountId&&Date.now()-Number(panel.dataset.loadedAt||0)<15000)return true;
+  panel.dataset.accountId=accountId;panel.dataset.loading="true";
+  const status=document.getElementById("customerRewardsStatus"),balance=document.getElementById("customerRewardsBalance"),history=document.getElementById("customerRewardsHistory");
+  if(status)status.textContent=customerUiText("Loading rewards…","خاڵێن خەڵاتی دهێنە بارکرن…","جارٍ تحميل المكافآت…");
+  try{
+    const data=await cloudRequest("/api/phase4/rewards",{method:"GET",timeoutMs:12000});
+    if(panel.dataset.accountId!==accountId||String((currentUser||cloudAccount)?.id||"")!==accountId)return false;
+    if(balance)balance.textContent=String(Math.max(0,Number(data.balance)||0));
+    if(status)status.textContent=data.enabled?customerUiText("Shared rewards balance","هاڤەمیژوویا خاڵان","رصيد المكافآت المشترك"):customerUiText("Rewards are not active yet.","خەڵات هێشتا چالاک نەبووە.","المكافآت غير مفعلة بعد.");
+    const rows=Array.isArray(data.history)?data.history.slice(0,8):[];
+    if(history)history.innerHTML=rows.map(row=>'<div class="customer-reward-history-row"><span><strong>'+escapeHtml(customerRewardEventLabel(row.type))+'</strong><small>'+escapeHtml(row.orderId||row.expiresAt||row.createdAt||"")+'</small></span><b class="'+(Number(row.points)>=0?"positive":"negative")+'">'+(Number(row.points)>0?"+":"")+escapeHtml(String(Number(row.points)||0))+'</b></div>').join("")||'<p class="customer-rewards-empty">'+escapeHtml(customerUiText("No points activity yet.","هێشتا چالاکییا خاڵان نینە.","لا توجد حركة نقاط بعد."))+'</p>';
+    panel.dataset.loadedAt=String(Date.now());return true;
+  }catch(error){if(status)status.textContent=error?.message||customerUiText("Rewards could not be loaded right now.","خاڵێن خەڵاتی نەهاتنە بارکرن.","تعذر تحميل المكافآت الآن.");if(balance)balance.textContent="—";if(history)history.replaceChildren();return false;}
+  finally{panel.dataset.loading="false";}
 }
 
 

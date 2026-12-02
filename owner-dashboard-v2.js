@@ -3,10 +3,73 @@
 var ownerV2FeatureEnabled = false;
 (function () {
   "use strict";
-  const state = { role: "", permissions: [], phase3Permissions: [], branches: [], selectedBranchId: "", tab: "home", page: "", bootstrap: null, products: [], inventory: null, review: null, alerts: null, activity: null, transfers: null, sales: null, variant: null, selectedSaleBranchId: "", paymentMethod: "not_recorded", phase3Data: {}, phase3Period: "month", invoice: null, saving: false };
+  const state = { role: "", permissions: [], phase3Permissions: [], branches: [], selectedBranchId: "", tab: "home", page: "", bootstrap: null, products: [], inventory: null, review: null, alerts: null, activity: null, transfers: null, sales: null, variant: null, selectedSaleBranchId: "", paymentMethod: "not_recorded", phase3Data: {}, phase3Period: "month", phase4Data: {}, phase4Config: null, invoice: null, saving: false };
   let cameraStream = null, cameraGeneration = 0, cameraTimer = 0, cameraBusy = false, torchOn = false;
   const branchName = id => id === "shop1" ? "Shivan Shop 1" : id === "shop2" ? "Shivan Shop 2" : "";
-  const text = (en, ku = en, ar = en) => ownerDashboardText(en, ku, ar);
+  const phase4Translations = {
+    "Phase 4 · Customer features": ["قۆناغا ٤ · تایبەتمەندیێن کڕیار", "المرحلة 4 · ميزات العملاء"],
+    "Rewards & exchange rules": ["ڕێکخستنێن خەڵات و گۆڕین", "إعدادات المكافآت والاستبدال"],
+    "Discounts & promo codes": ["داشکاندن و کۆدێن پێشکێشێ", "الخصومات والرموز الترويجية"],
+    "Customer management": ["بەرێڤەبرنا کڕیاران", "إدارة العملاء"],
+    "Smart alerts & preferences": ["ئاگەهداری و هەلبژاردن", "التنبيهات والتفضيلات"],
+    "Delivery & couriers": ["گەهاندن و گەهێنەر", "التوصيل والمندوبون"],
+    "Exchanges": ["گۆڕین", "الاستبدال"],
+    "Protected and configurable": ["پاراستی و ڕێکخستنی", "محمي وقابل للتهيئة"],
+    "Configure values before activating": ["بەهاکان پێش چالاککرنێ ڕێکبخە", "اضبط القيم قبل التفعيل"],
+    "Targeted offers and usage limits": ["پێشکێشێن دیاریکری و سنوورێ بەکارهێنانێ", "عروض محددة وحدود الاستخدام"],
+    "Profiles, orders, spending, points": ["پرۆفایل، داخوازی، خەرجی و خاڵ", "الملفات والطلبات والإنفاق والنقاط"],
+    "Existing zones plus branch couriers": ["ناڤچەیێن هەیی و گەهێنەرێن لقان", "المناطق الحالية ومندوبو الفروع"],
+    "Owner controlled · disabled by default": ["ب ژێدەستێ خاوەن · ل سەرەتاڤە ناچالاک", "بإدارة المالك · معطل افتراضياً"],
+    "Open existing store settings": ["ڤەکرنا ڕێکخستنێن فرۆشگەهێ", "فتح إعدادات المتجر الحالية"],
+    "Rewards have no default rates. They remain off until every value is configured and activated. Exchanges also remain off until the Main Owner configures a period and enables them.": ["خەڵات نرخێن بنچینەیی نینن؛ هەتا هەمی بەها نەهاتینە ڕێکخستن و چالاککرنێ ناچالاک دەمینن. گۆڕین ژی هەتا خاوەنێ سەرەکی ماوەکێ ڕێکخست و چالاک نەکەت ناچالاکە.", "لا توجد معدلات افتراضية للمكافآت؛ تبقى متوقفة حتى يضبط المالك كل القيم ويفعلها. ويظل الاستبدال متوقفاً حتى يحدد المالك الرئيسي المدة ويفعله."],
+    "Points earned per spend amount": ["خاڵێن وەرگرتی بۆ هەر بڕێ خەرجیێ", "النقاط المكتسبة لكل مبلغ إنفاق"],
+    "Spend amount in IQD": ["بڕێ خەرجیێ ب دینار", "مبلغ الإنفاق بالدينار"],
+    "Value per point in IQD": ["بهای هەر خاڵەکێ ب دینار", "قيمة النقطة بالدينار"],
+    "Minimum points to redeem": ["کەمترین ژمارا خاڵان بۆ بەکارهێنانێ", "الحد الأدنى للنقاط للاستبدال"],
+    "Points expiration · days": ["ماوەیا خاڵان · ڕۆژ", "انتهاء صلاحية النقاط · أيام"],
+    "Activate customer rewards": ["چالاککرنا خەڵاتێن کڕیاران", "تفعيل مكافآت العملاء"],
+    "Allow promotion plus product discount": ["ڕێدان ب پێشکێشێ ل گەل داشکاندنا بەرهەمێ", "السماح بجمع العرض مع خصم المنتج"],
+    "Allow promotions across combined eligibility": ["ڕێدان ب پێشکێشێ ل هەردوو لقان", "السماح بالعروض عبر الفرعين"],
+    "Allow points with a promo code": ["ڕێدان ب خاڵان ل گەل کۆدێ پێشکێشێ", "السماح باستخدام النقاط مع رمز ترويجي"],
+    "Exchange period · days": ["ماوەیا گۆڕینێ · ڕۆژ", "مدة الاستبدال · أيام"],
+    "Activate exchanges · no customer refunds": ["چالاککرنا گۆڕینێ · ڤەگەڕاندنا پارە نینە", "تفعيل الاستبدال · لا توجد مبالغ مستردة للعملاء"],
+    "Save settings": ["پاشەکەفتکرنا ڕێکخستنان", "حفظ الإعدادات"],
+    "Promo code": ["کۆدێ پێشکێشێ", "الرمز الترويجي"],
+    "Discount type": ["جۆرێ داشکاندنێ", "نوع الخصم"],
+    "Percentage": ["لەسەدا", "نسبة مئوية"],
+    "Fixed amount · IQD": ["بڕا جێگیر · دینار", "مبلغ ثابت · دينار"],
+    "Amount": ["بڕ", "المبلغ"],
+    "Minimum eligible order · IQD": ["کەمترین داخوازیێن گونجاو · دینار", "الحد الأدنى للطلب المؤهل · دينار"],
+    "Target": ["ئامانج", "الفئة المستهدفة"],
+    "All products": ["هەمی بەرهەم", "كل المنتجات"],
+    "Product ID": ["ناسناما بەرهەمێ", "معرف المنتج"],
+    "Category": ["جۆر", "الفئة"],
+    "Customer account ID": ["ناسناما هەژمارا کڕیارێ", "معرف حساب العميل"],
+    "Target ID · when required": ["ناسناما ئامانجێ · دەمێ پێدڤی", "معرف الهدف · عند الحاجة"],
+    "Stores": ["فرۆشگەه", "المتاجر"],
+    "Both stores": ["هەردوو فرۆشگەه", "كلا المتجرين"],
+    "Starts": ["دەستپێک", "يبدأ"],
+    "Expires": ["بەسەرچوون", "ينتهي"],
+    "Total uses · blank unlimited": ["کۆیا بەکارهێنانێ · بەتاڵ = ب سنوور", "إجمالي الاستخدام · فارغ = بلا حد"],
+    "Uses per customer · blank unlimited": ["بەکارهێنان بۆ هەر کڕیارەکێ · بەتاڵ = ب سنوور", "الاستخدام لكل عميل · فارغ = بلا حد"],
+    "May combine with product discount (also requires global rule)": ["دشێت ل گەل داشکاندنا بەرهەمێ بهێتە کۆکرن (ڕێکخستنا گشتی ژی پێدڤیە)", "يمكن جمعه مع خصم المنتج (يتطلب تفعيل القاعدة العامة أيضاً)"],
+    "May combine with points (also requires global rule)": ["دشێت ل گەل خاڵان بهێتە کۆکرن (ڕێکخستنا گشتی ژی پێدڤیە)", "يمكن جمعه مع النقاط (يتطلب تفعيل القاعدة العامة أيضاً)"],
+    "Create promotion": ["دروستکرنا پێشکێشێ", "إنشاء العرض"],
+    "No promotions have been created.": ["هیچ پێشکێش نەهاتینە دروستکرن.", "لم يتم إنشاء عروض بعد."],
+    "Pause": ["راوەستاندن", "إيقاف مؤقت"],
+    "Activate": ["چالاککرن", "تفعيل"],
+    "Orders": ["داخوازی", "الطلبات"], "Spend": ["خەرجی", "الإنفاق"], "Points": ["خاڵ", "النقاط"],
+    "Name": ["ناڤ", "الاسم"], "Contact": ["پەیوەندی", "معلومات الاتصال"], "Save profile": ["پاشەکەفتکرنا پرۆفایلێ", "حفظ الملف"],
+    "Order history": ["مێژوویا داخوازیان", "سجل الطلبات"], "Rewards history": ["مێژوویا خەڵاتێ", "سجل المكافآت"], "No points activity yet.": ["هێشتا چالاکییا خاڵان نینە.", "لا توجد حركة نقاط بعد."],
+    "Search by name or contact": ["ل گەری ناڤ یان پەیوەندیێ بگەڕێ", "ابحث بالاسم أو معلومات الاتصال"], "Search": ["گەڕان", "بحث"], "orders": ["داخوازی", "طلبات"], "No customers match this search.": ["هیچ کڕیارەک ناگونجیت ل گەل ڤی گەڕانێ.", "لا يوجد عملاء يطابقون هذا البحث."],
+    "No alerts match your preferences.": ["هیچ ئاگەهداریەک ل گەل هەلبژاردنێن تە نینە.", "لا توجد تنبيهات تطابق تفضيلاتك."], "Save preferences": ["پاشەکەفتکرنا هەلبژاردنان", "حفظ التفضيلات"],
+    "Manage delivery zones and fees": ["بەرێڤەبرنا ناڤچە و خەرجیێن گەهاندنێ", "إدارة مناطق ورسوم التوصيل"], "Store": ["فرۆشگەه", "المتجر"], "Courier name": ["ناڤێ گەهێنەرێ", "اسم المندوب"], "Phone": ["تەلەفۆن", "الهاتف"], "Save courier": ["پاشەکەفتکرنا گەهێنەرێ", "حفظ المندوب"],
+    "Courier accounts": ["هەژمارێن گەهێنەران", "حسابات المندوبين"], "No couriers are configured.": ["هیچ گەهێنەرەک نەهاتە ڕێکخستن.", "لم يتم إعداد مندوبين."], "Active delivery assignments": ["سپاردنێن گەهاندنێن چالاک", "تكليفات التوصيل النشطة"], "items": ["بەرهەم", "عناصر"], "Assign courier": ["سپاردنا گەهێنەرێ", "تعيين مندوب"], "Unassigned": ["نەهاتییە سپاردن", "غير معيّن"], "Save assignment": ["پاشەکەفتکرنا سپاردنێ", "حفظ التعيين"], "No active deliveries need a courier.": ["هیچ گەهاندنەکا چالاک پێدڤی ب گەهێنەرێ نینە.", "لا توجد توصيلات نشطة تحتاج إلى مندوب."],
+    "Save details": ["پاشەکەفتکرنا وردەکاریان", "حفظ التفاصيل"], "Deactivate": ["ناچالاککرن", "إلغاء التفعيل"], "Courier details saved.": ["وردەکاریێن گەهێنەرێ هاتنە پاشەکەفتکرن.", "تم حفظ بيانات المندوب."], "Courier activated.": ["گەهێنەر چالاک کرا.", "تم تفعيل المندوب."], "Courier deactivated.": ["گەهێنەر ناچالاک کرا.", "تم إلغاء تفعيل المندوب."], "Courier assigned.": ["گەهێنەر هاتە سپاردن.", "تم تعيين المندوب."], "Courier assignment removed.": ["سپاردنا گەهێنەرێ هاتە ژێبرن.", "تم إلغاء تعيين المندوب."],
+    "Price difference payment": ["پارەدانا جیاوازییا نرخێ", "دفع فرق السعر"], "No payment required": ["پارەدان پێدڤی نینە", "لا يلزم دفع"], "Bank transfer": ["گواستنەوەیا بانکی", "تحويل مصرفي"], "Order ID": ["ناسناما داخوازیێ", "معرف الطلب"], "Fulfillment ID": ["ناسناما جێبەجێکرنێ", "معرف التنفيذ"], "Returned product ID": ["ناسناما بەرهەمێ ڤەگەڕای", "معرف المنتج المستبدل"], "Returned QR variant ID": ["ناسناما QR یا جۆرێ ڤەگەڕای", "معرف QR للخيار المستبدل"], "Returned quantity": ["ژمارا ڤەگەڕای", "الكمية المستبدلة"], "Replacement product ID": ["ناسناما بەرهەمێ جێگر", "معرف المنتج البديل"], "Replacement QR variant ID": ["ناسناما QR یا جۆرێ جێگر", "معرف QR للخيار البديل"], "Replacement quantity": ["ژمارا بەرهەمێ جێگر", "كمية المنتج البديل"], "Confirm exchange": ["پشتڕاستکرنا گۆڕینێ", "تأكيد الاستبدال"],
+    "New order": ["داخوازییا نوو", "طلب جديد"], "In-store sale": ["فرۆشتنا ناڤ فرۆشگەهێ", "مبيعة داخل المتجر"], "Online sale": ["فرۆشتنا ئۆنلاین", "مبيعة عبر الإنترنت"], "Low stock": ["کۆگا کەمە", "مخزون منخفض"], "Out of stock": ["کۆگا نەما", "نفد المخزون"], "Employee activity": ["چالاکییا کارمەندێ", "نشاط الموظف"], "Stock transfer": ["گواستنەوەیا کۆگایێ", "نقل المخزون"], "Promotion expiring soon": ["پێشکێش نزیکە ببیتە بەسەرچوو", "العرض سينتهي قريباً"], "Promotion expired": ["پێشکێش بەسەرچوو", "انتهى العرض"], "Product discount expiring": ["داشکاندنا بەرهەمێ نزیکە ببیتە بەسەرچوو", "خصم المنتج سينتهي قريباً"], "Product discount expired": ["داشکاندنا بەرهەمێ بەسەرچوو", "انتهى خصم المنتج"],
+  };
+  const text = (en, ku, ar) => { const fallback = phase4Translations[en]; return ownerDashboardText(en, ku ?? fallback?.[0] ?? en, ar ?? fallback?.[1] ?? en); };
   const safe = value => escapeHtml(String(value ?? ""));
   const can = permission => state.role === "owner" || state.permissions.includes(permission);
   const can3 = permission => state.role === "owner" || state.phase3Permissions.includes(permission);
@@ -55,7 +118,7 @@ var ownerV2FeatureEnabled = false;
     stopCamera();
     state.tab = "home"; state.page = ""; state.variant = null; state.saving = false;
     box.innerHTML = `<section class="owner-v2-root" aria-label="${safe(text("New Owner Dashboard"))}">
-      <header class="owner-v2-header"><button type="button" class="owner-v2-back" onclick="ownerNavigateBack()" aria-label="${safe(text("Back"))}">‹</button><div class="owner-v2-brand"><strong>SHIVAN SHOP</strong><small>${safe(text("Owner Dashboard"))}</small></div>${branchSelector()}</header>
+      <header class="owner-v2-header"><button type="button" class="owner-v2-back" onclick="ownerNavigateBack()" aria-label="${safe(text("Back"))}">‹</button>${branchSelector()}</header>
       <main class="owner-v2-content" id="ownerV2Content" aria-live="polite"><p class="owner-v2-loading">${safe(text("Loading secure store data…"))}</p></main>
       <nav class="owner-v2-bottom-nav" aria-label="${safe(text("Owner navigation"))}"><button data-v2-tab="home" onclick="ownerV2SetTab('home')"><span aria-hidden="true">⌂</span><small>${safe(text("Home"))}</small></button><button data-v2-tab="scan" onclick="ownerV2SetTab('scan')"><span aria-hidden="true">⌗</span><small>${safe(text("Scan"))}</small></button><button data-v2-tab="alerts" onclick="ownerV2SetTab('alerts')"><span aria-hidden="true">◉</span><small>${safe(text("Alerts"))}</small></button><button data-v2-tab="profile" onclick="ownerV2SetTab('profile')"><span aria-hidden="true">♙</span><small>${safe(text("Profile"))}</small></button></nav>
     </section>`;
@@ -85,6 +148,7 @@ var ownerV2FeatureEnabled = false;
     if (state.page === "products") return renderProducts(content);
     if (state.page === "sales") return renderSales(content);
     if (state.page.startsWith("phase3-")) return renderPhase3(content);
+    if (state.page.startsWith("phase4-")) return renderPhase4(content);
     if (state.tab === "scan") return renderScan(content);
     if (state.tab === "alerts") return renderAlerts(content);
     if (state.tab === "profile") return renderProfile(content);
@@ -126,6 +190,7 @@ var ownerV2FeatureEnabled = false;
     else if (page === "products") loadProducts();
     else if (page === "sales") loadSales();
     else if (page.startsWith("phase3-")) loadPhase3(page);
+    else if (page.startsWith("phase4-")) loadPhase4(page);
   }
 
   function homeMarkup() {
@@ -139,7 +204,17 @@ var ownerV2FeatureEnabled = false;
       <div class="owner-v2-section-title"><h3>${safe(text("Management"))}</h3><span>${safe(text("Permission-based tools"))}</span></div>
       <section class="owner-v2-action-grid">${can("products") || isMainOwner() ? `<button onclick="ownerV2Navigate('products')"><span>◇</span><strong>${safe(text("Products"))}</strong><small>${safe(text("Shared IDs and catalog"))}</small></button><button onclick="ownerV2OpenLegacy('categories')"><span>▤</span><strong>${safe(text("Categories"))}</strong><small>${safe(text("Images, order, visibility"))}</small></button>` : ""}${can("inventory") ? `<button onclick="ownerV2Navigate('inventory')"><span>▦</span><strong>${safe(text("Branch inventory"))}</strong><small>${safe(text("Stock, alerts, history"))}</small></button><button onclick="ownerV2Navigate('history')"><span>◷</span><strong>${safe(text("Stock history"))}</strong><small>${safe(text("Audited changes"))}</small></button>` : ""}${isMainOwner() ? `<button onclick="ownerV2Navigate('review')"><span>✓</span><strong>${safe(text("Review inventory"))}</strong><small>${review} ${safe(text("rows need explicit review"))}</small></button>${can("inventory") ? `<button onclick="ownerV2Navigate('transfers')"><span>⇄</span><strong>${safe(text("Stock transfers"))}</strong><small>${safe(text("Secure branch transfer"))}</small></button>` : ""}<button onclick="ownerV2OpenLegacy('settings-staff-accounts')"><span>♙</span><strong>${safe(text("Employee access"))}</strong><small>${safe(text("Accounts and permissions"))}</small></button>` : ""}</section>
       ${can("reports") ? `<button class="owner-v2-wide-action" onclick="ownerV2Navigate('sales')">${safe(text("In-store sales report"))} <span aria-hidden="true">›</span></button>` : ""}
-      ${phase3ToolsMarkup()}`;
+      ${phase3ToolsMarkup()}
+      ${phase4ToolsMarkup()}`;
+  }
+
+  function phase4ToolsMarkup() {
+    const tools = [];
+    if (isMainOwner()) tools.push(["phase4-settings", "Rewards & exchange rules", "Configure values before activating"], ["phase4-promos", "Discounts & promo codes", "Targeted offers and usage limits"], ["phase4-customers", "Customer management", "Profiles, orders, spending, points"], ["phase4-couriers", "Delivery & couriers", "Existing zones plus branch couriers"], ["phase4-exchanges", "Exchanges", "Owner controlled · disabled by default"], ["phase4-appearance", "Appearance & settings", "Open existing store settings"]);
+    if (can("notifications")) tools.push(["phase4-alerts", "Smart alerts & preferences", "Existing in-app and push channels"]);
+    if (!isMainOwner() && can("customer_information")) tools.push(["phase4-customers", "Customer management", "Profiles, orders, spending, points"]);
+    if (!tools.length) return "";
+    return `<div class="owner-v2-section-title"><h3>${safe(text("Phase 4 · Customer features"))}</h3><span>${safe(text("Protected and configurable"))}</span></div><section class="owner-v2-action-grid owner-v2-phase4-tools">${tools.map(([page,title,description]) => `<button type="button" onclick="ownerV2Navigate('${page}')"><span aria-hidden="true">${page.includes("promo") ? "%" : page.includes("customer") ? "♙" : page.includes("courier") ? "⇢" : page.includes("exchange") ? "⇄" : page.includes("alerts") ? "◉" : page.includes("appearance") ? "✧" : "★"}</span><strong>${safe(text(title))}</strong><small>${safe(text(description))}</small></button>`).join("")}</section>`;
   }
 
   function phase3ToolsMarkup() {
@@ -419,6 +494,88 @@ var ownerV2FeatureEnabled = false;
     return phase3RenderPermissions(content, data);
   }
 
+  const phase4Pages = {
+    "phase4-settings": ["config", "Rewards & exchange rules"],
+    "phase4-promos": ["promos", "Discounts & promo codes"],
+    "phase4-customers": ["customers", "Customer management"],
+    "phase4-alerts": ["notifications", "Smart alerts & preferences"],
+    "phase4-couriers": ["couriers", "Delivery & couriers"],
+    "phase4-exchanges": ["exchanges", "Exchanges"],
+  };
+  async function loadPhase4(page = state.page) {
+    if (page === "phase4-appearance") { openLegacy("settings-appearance"); return true; }
+    const config = phase4Pages[page]; if (!config) return false;
+    if (!isMainOwner() && page !== "phase4-alerts" && !(page === "phase4-customers" && can("customer_information"))) { state.phase4Data[page] = { error: text("This module is limited to authorized accounts.") }; renderPage(); return false; }
+    state.phase4Data[page] = null; renderPage();
+    try {
+      const suffix = state.role === "owner" && selectedBranch() ? `?branchId=${encodeURIComponent(selectedBranch())}` : "";
+      state.phase4Data[page] = await api(`phase4/${config[0]}${page === "phase4-customers" ? `?q=${encodeURIComponent(state.phase4Query || "")}` : suffix}`);
+      if (page === "phase4-settings") state.phase4Config = state.phase4Data[page]?.config || null;
+      if (state.page === page) renderPage(); return true;
+    } catch (error) { state.phase4Data[page] = { error: error.message || text("This section could not be loaded.") }; if (state.page === page) renderPage(); return false; }
+  }
+  function phase4Heading(title) { return `<div class="owner-v2-page-heading"><button type="button" onclick="ownerV2Navigate('')" aria-label="${safe(text("Back"))}">‹</button><div><h2>${safe(text(title))}</h2><p>${safe(selectedBranch() ? branchName(selectedBranch()) : text("Both stores"))}</p></div><button type="button" class="owner-v2-icon-button" onclick="ownerV2LoadPhase4()" aria-label="${safe(text("Refresh"))}">↻</button></div>`; }
+  function renderPhase4Couriers(config, data) {
+    const couriers = data?.couriers || [], assignments = data?.assignments || [];
+    const branchOptions = `<option value="shop1">${safe(text("Shivan Shop 1"))}</option><option value="shop2">${safe(text("Shivan Shop 2"))}</option>`;
+    return `${phase4Heading(config[1])}<div class="owner-v2-inline-actions"><button class="owner-v2-secondary" onclick="ownerV2OpenLegacy('settings-delivery')">${safe(text("Manage delivery zones and fees"))}</button></div>${isMainOwner() ? `<form class="owner-v2-p3-form" onsubmit="return false"><label>${safe(text("Store"))}<select id="p4CourierBranch">${branchOptions.replace(`value="${selectedBranch()}"`, `value="${selectedBranch()}" selected`)}</select></label><label>${safe(text("Courier name"))}<input id="p4CourierName" maxlength="120"></label><label>${safe(text("Phone"))}<input id="p4CourierPhone" maxlength="60"></label><button class="owner-v2-primary" onclick="ownerV2CreateCourier()">${safe(text("Save courier"))}</button></form>` : ""}<h3 class="owner-v2-p4-subheading">${safe(text("Courier accounts"))}</h3><div class="owner-v2-p3-list">${couriers.map(row => `<article class="owner-v2-p3-card owner-v2-p4-courier-editor"><div class="owner-v2-p3-card-head"><div><strong>${safe(row.name)}</strong><small>${safe(branchName(row.branchId))} · ${safe(row.phone || text("No phone recorded"))}</small></div><span class="owner-v2-p3-status">${safe(row.active ? text("Active") : text("Inactive"))}</span></div>${isMainOwner() ? `<label>${safe(text("Name"))}<input data-p4-courier-name value="${safe(row.name)}" maxlength="120"></label><label>${safe(text("Phone"))}<input data-p4-courier-phone value="${safe(row.phone || "")}" maxlength="60"></label><div class="owner-v2-p4-actions"><button class="owner-v2-secondary" onclick="ownerV2UpdateCourier('${safe(row.id)}',this)">${safe(text("Save details"))}</button><button class="owner-v2-secondary" onclick="ownerV2SetCourierActive('${safe(row.id)}',${!row.active})">${safe(row.active ? text("Deactivate") : text("Activate"))}</button></div>` : ""}</article>`).join("")}${data && !couriers.length ? `<div class="owner-v2-empty">${safe(text("No couriers are configured."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading couriers…"))}</div>` : ""}</div><h3 class="owner-v2-p4-subheading">${safe(text("Active delivery assignments"))}</h3><div class="owner-v2-p3-list">${assignments.map(row => { const options = couriers.filter(courier => courier.active && courier.branchId === row.branchId).map(courier => `<option value="${safe(courier.id)}" ${courier.id === row.courierId ? "selected" : ""}>${safe(courier.name)}</option>`).join(""); return `<article class="owner-v2-p3-card owner-v2-p4-assignment"><div class="owner-v2-p3-card-head"><div><strong>${safe(row.productName)} · ${Number(row.quantity)} ${safe(text("items"))}</strong><small>${safe(row.orderId)} · ${safe(branchName(row.branchId))} · ${safe(text(row.status))}</small></div><span class="owner-v2-p3-status">${safe(row.courierName || text("Unassigned"))}</span></div><label>${safe(text("Assign courier"))}<select data-p4-assignment-courier><option value="">${safe(text("Unassigned"))}</option>${options}</select></label><button class="owner-v2-secondary" onclick="ownerV2AssignCourier('${safe(row.fulfillmentId)}',this)">${safe(text("Save assignment"))}</button></article>`; }).join("")}${data && !assignments.length ? `<div class="owner-v2-empty">${safe(text("No active deliveries need a courier."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading delivery assignments…"))}</div>` : ""}</div>`;
+  }
+  function renderPhase4(content) {
+    const config = phase4Pages[state.page]; const data = state.phase4Data[state.page];
+    if (state.page === "phase4-appearance") return;
+    if (!config) return;
+    if (data?.error) { content.innerHTML = `${phase4Heading(config[1])}<div class="owner-v2-empty"><strong>${safe(text("This section could not be opened."))}</strong><p>${safe(data.error)}</p><button class="owner-v2-secondary" onclick="ownerV2LoadPhase4()">${safe(text("Retry"))}</button></div>`; return; }
+    if (state.page === "phase4-settings") {
+      const c = data?.config || {};
+      content.innerHTML = `${phase4Heading(config[1])}<p class="owner-v2-p3-note">${safe(text("Rewards have no default rates. They remain off until every value is configured and activated. Exchanges also remain off until the Main Owner configures a period and enables them."))}</p><form class="owner-v2-p3-form" onsubmit="return false"><label><span>${safe(text("Points earned per spend amount"))}</span><input id="p4EarnPoints" type="number" min="1" value="${c.earning_points ?? ""}" placeholder="—"></label><label><span>${safe(text("Spend amount in IQD"))}</span><input id="p4EarnSpend" type="number" min="1" value="${c.earning_spend_iqd ?? ""}" placeholder="—"></label><label><span>${safe(text("Value per point in IQD"))}</span><input id="p4PointValue" type="number" min="1" value="${c.point_value_iqd ?? ""}" placeholder="—"></label><label><span>${safe(text("Minimum points to redeem"))}</span><input id="p4MinPoints" type="number" min="1" value="${c.minimum_redeem_points ?? ""}" placeholder="—"></label><label><span>${safe(text("Points expiration · days"))}</span><input id="p4ExpireDays" type="number" min="1" max="3650" value="${c.points_expire_days ?? ""}" placeholder="—"></label><label class="owner-v2-p4-toggle"><input id="p4RewardsEnabled" type="checkbox" ${c.rewards_enabled ? "checked" : ""}>${safe(text("Activate customer rewards"))}</label><label class="owner-v2-p4-toggle"><input id="p4CombineDiscounts" type="checkbox" ${c.combine_product_discounts ? "checked" : ""}>${safe(text("Allow promotion plus product discount"))}</label><label class="owner-v2-p4-toggle"><input id="p4CombinePromos" type="checkbox" ${c.combine_promotions ? "checked" : ""}>${safe(text("Allow promotions across combined eligibility"))}</label><label class="owner-v2-p4-toggle"><input id="p4CombinePoints" type="checkbox" ${c.combine_points ? "checked" : ""}>${safe(text("Allow points with a promo code"))}</label><label><span>${safe(text("Exchange period · days"))}</span><input id="p4ExchangeDays" type="number" min="1" max="365" value="${c.exchange_period_days ?? ""}" placeholder="—"></label><label class="owner-v2-p4-toggle"><input id="p4ExchangeEnabled" type="checkbox" ${c.exchange_enabled ? "checked" : ""}>${safe(text("Activate exchanges · no customer refunds"))}</label><button class="owner-v2-primary" onclick="ownerV2SavePhase4Config()">${safe(text("Save settings"))}</button></form>`;
+      return;
+    }
+    if (state.page === "phase4-promos") {
+      const promos = data?.promos || [];
+      content.innerHTML = `${phase4Heading(config[1])}<form class="owner-v2-p3-form" onsubmit="return false"><label>${safe(text("Promo code"))}<input id="p4PromoCode" maxlength="40" autocomplete="off"></label><label>${safe(text("Discount type"))}<select id="p4PromoType"><option value="percent">${safe(text("Percentage"))}</option><option value="fixed">${safe(text("Fixed amount · IQD"))}</option></select></label><label>${safe(text("Amount"))}<input id="p4PromoAmount" type="number" min="1" step="1"></label><label>${safe(text("Minimum eligible order · IQD"))}<input id="p4PromoMinimum" type="number" min="0" value="0" step="1"></label><label>${safe(text("Target"))}<select id="p4PromoTarget"><option value="all">${safe(text("All products"))}</option><option value="product">${safe(text("Product ID"))}</option><option value="category">${safe(text("Category"))}</option><option value="customer">${safe(text("Customer account ID"))}</option></select></label><label>${safe(text("Target ID · when required"))}<input id="p4PromoTargetId" maxlength="120"></label><label>${safe(text("Stores"))}<select id="p4PromoBranch"><option value="both">${safe(text("Both stores"))}</option><option value="shop1">Shivan Shop 1</option><option value="shop2">Shivan Shop 2</option></select></label><label>${safe(text("Starts"))}<input id="p4PromoStarts" type="datetime-local"></label><label>${safe(text("Expires"))}<input id="p4PromoExpires" type="datetime-local"></label><label>${safe(text("Total uses · blank unlimited"))}<input id="p4PromoMax" type="number" min="1" step="1"></label><label>${safe(text("Uses per customer · blank unlimited"))}<input id="p4PromoPerCustomer" type="number" min="1"></label><label class="owner-v2-p4-toggle"><input id="p4PromoCombineDiscount" type="checkbox">${safe(text("May combine with product discount (also requires global rule)"))}</label><label class="owner-v2-p4-toggle"><input id="p4PromoCombinePoints" type="checkbox">${safe(text("May combine with points (also requires global rule)"))}</label><button class="owner-v2-primary" onclick="ownerV2CreatePromo()">${safe(text("Create promotion"))}</button></form><div class="owner-v2-p3-list">${promos.map(promo => `<article class="owner-v2-p3-card"><div class="owner-v2-p3-card-head"><div><strong>${safe(promo.code)} · ${promo.discountType === "percent" ? `${promo.amount}%` : phase3Money(promo.amount)}</strong><small>${safe(promo.targetType)} · ${safe(promo.branchScope)} · ${Number(promo.uses)} / ${promo.maxUses ?? "∞"}</small><small>${safe(promo.startsAt)} – ${safe(promo.expiresAt)}</small></div><button class="owner-v2-secondary" type="button" onclick="ownerV2SetPromoActive('${safe(promo.id)}',${!promo.active})">${safe(promo.active ? text("Pause") : text("Activate"))}</button></div></article>`).join("")}${data && !promos.length ? `<div class="owner-v2-empty">${safe(text("No promotions have been created."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading promotions…"))}</div>` : ""}</div>`;
+      return;
+    }
+    if (state.page === "phase4-customers") {
+      const customer = data?.customer; const customers = data?.customers || [];
+      content.innerHTML = `${phase4Heading(config[1])}${customer ? `<article class="owner-v2-p3-card"><h3>${safe(customer.name)}</h3><p>${safe(customer.identifier)}</p><div class="owner-v2-p4-summary"><span>${safe(text("Orders"))}: ${Number(customer.orderCount)}</span><span>${safe(text("Spend"))}: ${phase3Money(customer.spendIqd)}</span>${customer.pointsBalance == null ? "" : `<span>${safe(text("Points"))}: ${Number(customer.pointsBalance)}</span>`}</div><label>${safe(text("Name"))}<input id="p4CustomerName" value="${safe(customer.name)}"></label><label>${safe(text("Contact"))}<input id="p4CustomerContact" value="${safe(customer.identifier)}"></label>${isMainOwner() ? `<button class="owner-v2-primary" onclick="ownerV2SaveCustomer('${safe(customer.id)}')">${safe(text("Save profile"))}</button>` : ""}<h3>${safe(text("Order history"))}</h3>${(customer.orders || []).map(order => `<article class="owner-v2-p3-row"><div><strong>${safe(order.id)}</strong><small>${safe(order.status || "—")} · ${safe(order.date || order.createdAt || "—")}</small></div><b>${phase3Money(order.total)}</b></article>`).join("")}${isMainOwner() && customer.pointsBalance != null ? `<h3>${safe(text("Rewards history"))}</h3>${(customer.pointsHistory || []).map(row => `<article class="owner-v2-p3-row"><div><strong>${safe(text(row.type))} · ${Number(row.points) > 0 ? "+" : ""}${Number(row.points)}</strong><small>${safe(row.orderId || row.expiresAt || row.createdAt || "")}</small></div></article>`).join("") || `<p class="owner-v2-p3-muted">${safe(text("No points activity yet."))}</p>`}` : ""}</article>` : `<form class="owner-v2-p3-inline" onsubmit="return ownerV2SearchCustomers(event)"><input id="p4CustomerSearch" value="${safe(state.phase4Query || "")}" placeholder="${safe(text("Search by name or contact"))}"><button class="owner-v2-primary">${safe(text("Search"))}</button></form><div class="owner-v2-p3-list">${customers.map(row => `<button type="button" class="owner-v2-p3-card owner-v2-p3-invoice-row" onclick="ownerV2OpenCustomer('${safe(row.id)}')"><span><strong>${safe(row.name)}</strong><small>${safe(row.identifier)} · ${Number(row.orderCount)} ${safe(text("orders"))}</small></span><b>${phase3Money(row.spendIqd)} ›</b></button>`).join("")}${data && !customers.length ? `<div class="owner-v2-empty">${safe(text("No customers match this search."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading customer records…"))}</div>` : ""}</div>`}`;
+      return;
+    }
+    if (state.page === "phase4-alerts") {
+      const eventTypes = ["new_order","sales","low_stock","out_of_stock","employee_activity","stock_transfer","discount_expiring","discount_expired","exchange"];
+      content.innerHTML = `${phase4Heading(config[1])}<form class="owner-v2-p4-preferences" onsubmit="return false">${eventTypes.map(type => `<label><input type="checkbox" data-p4-event="${type}" ${data?.preferences?.[type] !== false ? "checked" : ""}>${safe(text(type.replaceAll("_", " ")))}</label>`).join("")}<button class="owner-v2-primary" onclick="ownerV2SavePhase4Preferences()">${safe(text("Save preferences"))}</button></form><div class="owner-v2-p3-list">${(data?.alerts || []).map(alert => `<article class="owner-v2-p3-card owner-v2-p3-row"><div><strong>${safe(alert.title)} · ${safe(alert.detail)}</strong><small>${safe(alert.branchId ? branchName(alert.branchId) : text("Both stores"))} · ${safe(alert.createdAt)}</small></div><span class="owner-v2-p3-status">${safe(alert.type.replaceAll("_", " "))}</span></article>`).join("")}${data && !data.alerts?.length ? `<div class="owner-v2-empty">${safe(text("No alerts match your preferences."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading alerts…"))}</div>` : ""}</div>`;
+      return;
+    }
+    if (state.page === "phase4-couriers") {
+      content.innerHTML = renderPhase4Couriers(config, data);
+      return;
+    }    if (state.page === "phase4-exchanges") {
+      const exchanges = data?.exchanges || []; const c = state.phase4Config;
+      content.innerHTML = `${phase4Heading(config[1])}${!data?.enabled ? `<div class="owner-v2-p3-note warning">${safe(text("Exchanges are disabled. Configure and activate them in Rewards & exchange rules before this panel is available."))}</div><button class="owner-v2-secondary" onclick="ownerV2Navigate('phase4-settings')">${safe(text("Open exchange settings"))}</button>` : `<p class="owner-v2-p3-note">${safe(text("Exchanges only · no customer refunds. Both store quantities must be confirmed; only delivered order items within the configured period are eligible."))}</p><form class="owner-v2-p3-form" onsubmit="return false"><label>${safe(text("Order ID"))}<input id="p4ExchangeOrder"></label><label>${safe(text("Fulfillment ID"))}<input id="p4ExchangeFulfillment"></label><label>${safe(text("Store"))}<select id="p4ExchangeBranch"><option value="shop1">Shivan Shop 1</option><option value="shop2">Shivan Shop 2</option></select></label><label>${safe(text("Returned product ID"))}<input id="p4ExchangeSourceProduct"></label><label>${safe(text("Returned QR variant ID"))}<input id="p4ExchangeSourceQr"></label><label>${safe(text("Returned quantity"))}<input id="p4ExchangeSourceQty" type="number" min="1"></label><label>${safe(text("Replacement product ID"))}<input id="p4ExchangeReplacementProduct"></label><label>${safe(text("Replacement QR variant ID"))}<input id="p4ExchangeReplacementQr"></label><label>${safe(text("Replacement quantity"))}<input id="p4ExchangeReplacementQty" type="number" min="1"></label><label>${safe(text("Price difference payment"))}<select id="p4ExchangePaymentMethod"><option value="not_required">${safe(text("No payment required"))}</option><option value="cash">Cash</option><option value="visa">Visa</option><option value="fib">FIB</option><option value="bank_transfer">${safe(text("Bank transfer"))}</option></select></label><button class="owner-v2-primary" onclick="ownerV2CreateExchange()">${safe(text("Confirm exchange"))}</button></form>`}<div class="owner-v2-p3-list">${exchanges.map(row => `<article class="owner-v2-p3-card"><strong>${safe(row.orderId)} · ${safe(branchName(row.branchId))}</strong><small>${safe(row.sourceProductId)} × ${Number(row.sourceQuantity)} → ${safe(row.replacementProductId)} × ${Number(row.replacementQuantity)} · Δ ${phase3Money(row.priceDifferenceIqd)}</small></article>`).join("")}${data?.enabled && !exchanges.length ? `<div class="owner-v2-empty">${safe(text("No exchanges have been recorded."))}</div>` : ""}</div>`;
+    }
+  }
+  async function phase4Action(path, body, success, method = "POST") { try { await api(`phase4/${path}`, { method, body: JSON.stringify(body) }); showToast(text(success)); await loadPhase4(); return true; } catch (error) { showToast(error.message || text("The change could not be saved.")); return false; } }
+  const phase4Value = id => document.getElementById(id)?.value ?? "";
+  async function savePhase4Config() {
+    if (!isMainOwner()) return false;
+    const body = { rewardsEnabled: document.getElementById("p4RewardsEnabled")?.checked === true, earningPoints: phase4Value("p4EarnPoints"), earningSpendIqd: phase4Value("p4EarnSpend"), pointValueIqd: phase4Value("p4PointValue"), minimumRedeemPoints: phase4Value("p4MinPoints"), pointsExpireDays: phase4Value("p4ExpireDays"), combineProductDiscounts: document.getElementById("p4CombineDiscounts")?.checked === true, combinePromotions: document.getElementById("p4CombinePromos")?.checked === true, combinePoints: document.getElementById("p4CombinePoints")?.checked === true, exchangeEnabled: document.getElementById("p4ExchangeEnabled")?.checked === true, exchangePeriodDays: phase4Value("p4ExchangeDays"), requestId: id() };
+    const ok = await phase4Action("config", body, "Phase 4 settings saved.", "PUT"); return ok;
+  }
+  async function createPromo() {
+    const iso = value => value ? new Date(value).toISOString() : "";
+    const body = { code: phase4Value("p4PromoCode"), discountType: phase4Value("p4PromoType"), amount: phase4Value("p4PromoAmount"), minimumOrderIqd: phase4Value("p4PromoMinimum"), targetType: phase4Value("p4PromoTarget"), targetId: phase4Value("p4PromoTargetId"), branchScope: phase4Value("p4PromoBranch"), startsAt: iso(phase4Value("p4PromoStarts")), expiresAt: iso(phase4Value("p4PromoExpires")), maxUses: phase4Value("p4PromoMax"), maxUsesPerCustomer: phase4Value("p4PromoPerCustomer"), combineProductDiscounts: document.getElementById("p4PromoCombineDiscount")?.checked === true, combinePoints: document.getElementById("p4PromoCombinePoints")?.checked === true, requestId: id() };
+    return phase4Action("promos", body, "Promotion saved.");
+  }
+  async function setPromoActive(promoId, active) { return phase4Action(`promos/${encodeURIComponent(promoId)}`, { active, requestId: id() }, active ? "Promotion activated." : "Promotion paused.", "PATCH"); }
+  async function searchCustomers(event) { event?.preventDefault(); state.phase4Query = phase4Value("p4CustomerSearch").trim(); return loadPhase4("phase4-customers"); }
+  async function openCustomer(customerId) { state.phase4CustomerId = customerId; state.phase4Data["phase4-customers"] = await api(`phase4/customers/${encodeURIComponent(customerId)}`); renderPage(); }
+  async function saveCustomer(customerId) { return phase4Action(`customers/${encodeURIComponent(customerId)}`, { name: phase4Value("p4CustomerName"), identifier: phase4Value("p4CustomerContact"), requestId: id() }, "Customer profile updated.", "PATCH"); }
+  async function savePhase4Preferences() { const preferences = [...document.querySelectorAll("[data-p4-event]")].map(input => ({ eventType: input.dataset.p4Event, enabled: input.checked })); return phase4Action(`notifications${selectedBranch() ? `?branchId=${encodeURIComponent(selectedBranch())}` : ""}`, { branchId: selectedBranch(), preferences, requestId: id() }, "Notification preferences saved.", "PUT"); }
+  async function createCourier() { return phase4Action("couriers", { branchId: phase4Value("p4CourierBranch"), name: phase4Value("p4CourierName"), phone: phase4Value("p4CourierPhone"), requestId: id() }, "Courier saved."); }
+  async function updateCourier(courierId, button) { const card = button?.closest(".owner-v2-p4-courier-editor"); if (!card) return false; return phase4Action(`couriers/${encodeURIComponent(courierId)}`, { name: card.querySelector("[data-p4-courier-name]")?.value || "", phone: card.querySelector("[data-p4-courier-phone]")?.value || "", requestId: id() }, "Courier details saved.", "PATCH"); }
+  async function setCourierActive(courierId, active) { return phase4Action(`couriers/${encodeURIComponent(courierId)}`, { active, requestId: id() }, active ? "Courier activated." : "Courier deactivated.", "PATCH"); }
+  async function assignCourier(fulfillmentId, button) { const card = button?.closest(".owner-v2-p4-assignment"); const courierId = card?.querySelector("[data-p4-assignment-courier]")?.value || ""; if (!card) return false; return phase4Action("couriers/assign", { fulfillmentId, courierId, requestId: id() }, courierId ? "Courier assigned." : "Courier assignment removed."); }
+  async function createExchange() { return phase4Action("exchanges", { orderId: phase4Value("p4ExchangeOrder"), fulfillmentId: phase4Value("p4ExchangeFulfillment"), branchId: phase4Value("p4ExchangeBranch"), sourceProductId: phase4Value("p4ExchangeSourceProduct"), sourceQrId: phase4Value("p4ExchangeSourceQr"), sourceQuantity: phase4Value("p4ExchangeSourceQty"), replacementProductId: phase4Value("p4ExchangeReplacementProduct"), replacementQrId: phase4Value("p4ExchangeReplacementQr"), replacementQuantity: phase4Value("p4ExchangeReplacementQty"), priceDifferencePaymentMethod: phase4Value("p4ExchangePaymentMethod"), requestId: id() }, "Exchange recorded."); }
+
   async function phase3Action(path, body, success, method = "POST") {
     try { await api(`phase3/${path}`, { method, body: JSON.stringify(body) }); showToast(text(success, success, success)); await loadPhase3(); return true; }
     catch (error) { showToast(error.message || text("The change could not be saved.")); return false; }
@@ -575,7 +732,7 @@ var ownerV2FeatureEnabled = false;
   }
 
   async function saveReviewLegacy(button) { return saveReview(button); }
-  function navigateTo(page) { state.page = page; if (!page) state.tab = "home"; stopCamera(); renderPage(); if (page === "inventory") loadInventory(); else if (page === "review") loadReview(); else if (page === "transfers") loadProducts().then(loadTransfers); else if (page === "history") loadActivity(); else if (page === "products") loadProducts(); else if (page === "sales") loadSales(); else if (page.startsWith("phase3-")) loadPhase3(page); return true; }
+  function navigateTo(page) { state.page = page; if (!page) state.tab = "home"; stopCamera(); renderPage(); if (page === "inventory") loadInventory(); else if (page === "review") loadReview(); else if (page === "transfers") loadProducts().then(loadTransfers); else if (page === "history") loadActivity(); else if (page === "products") loadProducts(); else if (page === "sales") loadSales(); else if (page.startsWith("phase3-")) loadPhase3(page); else if (page.startsWith("phase4-")) loadPhase4(page); return true; }
 
   async function refresh() {
     if (!await refreshFlag()) return false;
@@ -613,6 +770,19 @@ var ownerV2FeatureEnabled = false;
   window.ownerV2ConfirmSale = confirmSale;
   window.ownerV2ToggleTorch = toggleTorch;
   window.ownerV2LoadPhase3 = phase3Reload;
+  window.ownerV2LoadPhase4 = () => loadPhase4();
+  window.ownerV2SavePhase4Config = savePhase4Config;
+  window.ownerV2CreatePromo = createPromo;
+  window.ownerV2SetPromoActive = setPromoActive;
+  window.ownerV2SearchCustomers = searchCustomers;
+  window.ownerV2OpenCustomer = openCustomer;
+  window.ownerV2SaveCustomer = saveCustomer;
+  window.ownerV2SavePhase4Preferences = savePhase4Preferences;
+  window.ownerV2CreateCourier = createCourier;
+  window.ownerV2UpdateCourier = updateCourier;
+  window.ownerV2SetCourierActive = setCourierActive;
+  window.ownerV2AssignCourier = assignCourier;
+  window.ownerV2CreateExchange = createExchange;
   window.ownerV2ReserveOrderLine = phase3ReserveOrderLine;
   window.ownerV2FulfillmentBranchChanged = phase3FulfillmentBranchChanged;
   window.ownerV2Phase3Status = phase3Status;

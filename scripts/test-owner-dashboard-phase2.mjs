@@ -79,6 +79,14 @@ assert.equal(flagOff.response.status, 200); assert.equal(flagOff.data.enabled, f
 assert.equal((await request("owner-dashboard/v2/bootstrap", { cookie: ownerCookie })).response.status, 403, "dashboard APIs stay gated while the flag is off");
 const flagOn = await request("owner-dashboard/phase1/flag", { method: "PUT", cookie: ownerCookie, body: { enabled: true } });
 assert.equal(flagOn.response.status, 200, "the test enables the existing gate only inside isolated memory D1");
+db.prepare("DELETE FROM shop_state WHERE key='shivan_shop_products'").run();
+const emptyCatalogBootstrap = await request("owner-dashboard/v2/bootstrap", { cookie: ownerCookie });
+assert.equal(emptyCatalogBootstrap.response.status, 200, "a fresh isolated database without a catalog row opens the authorized dashboard");
+assert.equal(emptyCatalogBootstrap.data.productCount, 0); assert.equal(emptyCatalogBootstrap.data.reviewCount, 0);
+db.prepare("INSERT INTO shop_state (key,value,updated_at) VALUES ('shivan_shop_products',?,?)").run(productValue, now);
+db.prepare("UPDATE shop_state SET value='invalid-json' WHERE key='shivan_shop_products'").run();
+assert.equal((await request("owner-dashboard/v2/bootstrap", { cookie: ownerCookie })).response.status, 503, "a malformed saved catalog is still rejected rather than treated as an empty store");
+db.prepare("UPDATE shop_state SET value=? WHERE key='shivan_shop_products'").run(productValue);
 
 const createdStaff = await request("staff-accounts", { method: "POST", cookie: ownerCookie, body: { name: "Shop 1 Employee", identifier: "staff-phase2@example.test", password: "phase2-staff-password-123", branchId: "shop1", permissions: ["inventory", "reports"] } });
 assert.equal(createdStaff.response.status, 201, "Main Owner can create a branch-assigned employee with scoped permissions");

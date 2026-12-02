@@ -13,3 +13,18 @@
 @media(min-width:700px){.owner-v2-p3-form:not(.compact){grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}.owner-v2-p3-form:not(.compact)>button{grid-column:1/-1}.owner-v2-p3-reserve{grid-template-columns:minmax(0,1fr) 94px auto}.owner-v2-p3-reserve button{grid-column:auto}.owner-v2-p3-allocation{grid-template-columns:minmax(0,1fr) auto;align-items:center}.owner-v2-p3-line{grid-template-columns:58px minmax(0,1fr)}.owner-v2-p3-line>img{width:58px;height:68px}}
 @media(max-width:350px){.owner-v2-p3-card{padding:10px}.owner-v2-p3-card-head{flex-wrap:wrap}.owner-v2-p3-period{grid-template-columns:1fr}.owner-v2-p3-financial{grid-template-columns:1fr 1fr}.owner-v2-p3-reserve{grid-template-columns:minmax(0,1fr) 76px}.owner-v2-p3-reserve input{padding-inline:6px;font-size:11px}.owner-v2-p3-permissions{grid-template-columns:1fr}.owner-v2-p3-inline button{flex-basis:100%}}
 @media print{body *{visibility:hidden!important}.owner-v2-p3-invoice,.owner-v2-p3-invoice *{visibility:visible!important}.owner-v2-p3-invoice{position:absolute;inset:0 auto auto 0;width:100%;padding:24px;border:0;border-radius:0;background:#fff!important;color:#111!important;box-shadow:none!important}.owner-v2-p3-invoice .owner-v2-p3-inline{display:none!important}}
+.owner-v2-p4-subheading{margin:17px 0 0;color:#f4efff;font-size:14px}.owner-v2-p4-courier-editor>label,.owner-v2-p4-assignment>label{display:grid;gap:5px;color:#c7c2d2;font-size:10px}.owner-v2-p4-courier-editor>label input,.owner-v2-p4-assignment>label select{width:100%;min-width:0;min-height:38px;padding:8px 10px;border:1px solid #51436d;border-radius:10px;background:#080a13;color:#fff;font:inherit}.owner-v2-p4-actions{display:flex;flex-wrap:wrap;gap:8px}.owner-v2-p4-actions>*{flex:1 1 120px;min-width:0}.owner-v2-p4-assignment>button{width:100%;min-height:38px}.owner-v2-p4-courier-editor .owner-v2-p3-card-head,.owner-v2-p4-assignment .owner-v2-p3-card-head{align-items:center}.owner-v2-p4-assignment .owner-v2-p3-card-head small{overflow-wrap:anywhere}
+@media(max-width:350px){.owner-v2-p4-actions>*{flex-basis:100%}.owner-v2-p4-courier-editor,.owner-v2-p4-assignment{padding:9px}}
+
+/* Authenticated application screens use their own page controls; keep the legacy shared logo bar off-screen. */
+.app:not(.auth-mode) #mainApp>.topbar{display:none!important}
+.app.owner-v2-active #mainApp{padding-top:0!important;padding-bottom:0!important}
+.app:not(.auth-mode) .owner-sidebar-brand{display:none!important}
+.owner-v2-header{grid-template-columns:42px minmax(120px,210px);justify-content:space-between}
+.owner-v2-root input[type="checkbox"]{appearance:none;-webkit-appearance:none;display:inline-grid;place-content:center;flex:0 0 16px;width:16px;height:16px;margin:0;border:1px solid #65708d;border-radius:5px;background:#101a2c;vertical-align:middle;cursor:pointer;transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+.owner-v2-root input[type="checkbox"]::before{content:"";width:8px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:rotate(-45deg) scale(0);transform-origin:center;transition:transform .12s ease}
+.owner-v2-root input[type="checkbox"]:checked{border-color:#8d73e8;background:#5e4caa;box-shadow:0 0 0 2px rgba(112,94,190,.14)}
+.owner-v2-root input[type="checkbox"]:checked::before{transform:rotate(-45deg) scale(1)}
+.owner-v2-root input[type="checkbox"]:focus-visible{outline:2px solid #a9a0ff;outline-offset:2px}
+.owner-v2-root input[type="checkbox"]:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:390px){.owner-v2-header{grid-template-columns:36px minmax(112px,145px)}}

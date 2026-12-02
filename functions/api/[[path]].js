@@ -1,4 +1,5 @@
 import { handleOwnerDashboardPhase3 } from "../owner-dashboard-phase3.js";
+import { handleOwnerDashboardPhase4, handleCustomerPhase4, preparePhase4OrderTerms } from "../owner-dashboard-phase4.js";
 
 const OWNER_IDENTIFIER = "07502342153";
 const COOKIE_NAME = "shivan_session";
@@ -1104,7 +1105,10 @@ async function handleCreateFibPayment(request, env, account) {
   }
   const delivery = await readDeliverySelection(env, body?.deliveryZoneId);
   if (!delivery.ok) return error(delivery.message, 409);
-  amount += delivery.fee;
+  let phase4Terms;
+  try { phase4Terms = await preparePhase4OrderTerms({ env, accountId: account.id, orderId, items, catalog: products, priceDetails: productPriceDetails, subtotal: amount, promoCode: String(body?.promoCode || ""), requestedPoints: body?.loyaltyRedemptionPoints || 0, deliveryFee: delivery.fee }); }
+  catch (exception) { return error(exception.message || "The payment discounts could not be verified.", exception.status || 409); }
+  amount = phase4Terms.total;
   if (!Number.isSafeInteger(amount)) return error("The payment total is invalid.", 409);
   if (amount <= 250) return error("FIB requires a payment amount greater than 250 IQD.");
 
@@ -1804,6 +1808,7 @@ function ownerV2ProductInBranch(product, branchId) {
 
 async function ownerV2Catalog(env) {
   const saved = await env.DB.prepare("SELECT value FROM shop_state WHERE key=?").bind(PRODUCTS_KEY).first();
+  if (!saved) return { saved: { value: "[]" }, products: [] };
   const products = asJson(saved?.value, null);
   return Array.isArray(products) ? { saved, products } : null;
 }
@@ -1850,6 +1855,7 @@ async function handleOwnerDashboardV2(request, env, account, route) {
   if (request.headers.get("Origin") && request.headers.get("Origin") !== url.origin && request.method !== "GET") return error("Cross-origin Owner Dashboard changes are not allowed.", 403);
 
   if (route.startsWith("owner-dashboard/v2/phase3/")) return handleOwnerDashboardPhase3({ request, env, account, route, isMainOwner, staffBranchId });
+  if (route.startsWith("owner-dashboard/v2/phase4/")) return handleOwnerDashboardPhase4({ request, env, account, route, isMainOwner, staffBranchId, priceDetails: productPriceDetails });
 
   if (route === "owner-dashboard/v2/bootstrap" && request.method === "GET") {
     const catalog = await ownerV2Catalog(env);
@@ -2742,6 +2748,8 @@ async function handleSync(request, env, account) {
     const productRow = await env.DB.prepare("SELECT value FROM shop_state WHERE key='shivan_shop_products'").first();
     const products = asJson(productRow?.value, []);
     if (!Array.isArray(products)) return error("Shop inventory is invalid.", 409);
+    const operationKey = `inventory-txn:${crypto.randomUUID()}`;
+    const pendingToken = `pending:${crypto.randomUUID()}`;
     let inventoryChanged = false;
     const savedOrders = [];
     for (const order of list.slice(0, 2000)) {
@@ -2752,6 +2760,7 @@ async function handleSync(request, env, account) {
       if (submittedOrderIds.has(orderId)) return error("An order was submitted more than once in this request.", 409);
       submittedOrderIds.add(orderId);
       let trustedOrder = order;
+      let phase4Statements = [];
       if (account.role !== "owner") {
         const existing = await env.DB.prepare("SELECT account_id FROM orders WHERE id=?").bind(orderId).first();
         if (existing?.account_id === account.id) continue;
@@ -2796,8 +2805,11 @@ async function handleSync(request, env, account) {
         const delivery = await readDeliverySelection(env, order.deliveryZoneId);
         if (!delivery.ok) return error(delivery.message, 409);
         const subtotal = trustedTotal;
-        trustedTotal += delivery.fee;
-        if (!Number.isSafeInteger(trustedTotal)) return error("The order total is invalid.", 409);
+        let phase4Terms;
+        try { phase4Terms = await preparePhase4OrderTerms({ env, accountId: account.id, orderId, items: trustedItems, catalog: products, priceDetails: productPriceDetails, subtotal, promoCode: String(order.promoCode || ""), requestedPoints: order.loyaltyRedemptionPoints || 0, deliveryFee: delivery.fee, transactionGate: { accountId: account.id, operationKey, pendingToken } }); }
+        catch (exception) { return error(exception.message || "The checkout discounts could not be verified.", exception.status || 409); }
+        phase4Statements = phase4Terms.statements || [];
+        trustedTotal = phase4Terms.total;
         let paymentStatus="";
         if (paymentMethod === "fib") {
           if (!fibPaymentId) return error("Create a FIB gateway payment before placing this order.", 409);
@@ -2816,7 +2828,7 @@ async function handleSync(request, env, account) {
           if (status !== "PAID") return error("FIB has not confirmed the payment yet.", 409);
           paymentStatus="PAID";
         }
-        trustedOrder = { ...order, items: trustedItems, subtotal, deliveryZoneId: delivery.zoneId, deliveryZoneName: delivery.zoneName, deliveryFee: delivery.fee, total: trustedTotal, paymentMethod, fibPaymentId, paymentStatus, userId: account.id };
+        trustedOrder = { ...order, items: trustedItems, subtotal, promoCode: phase4Terms.promoCode, promoCodeId: phase4Terms.promoCodeId, promoDiscountIqd: phase4Terms.promoDiscountIqd, loyaltyRedemptionPoints: phase4Terms.loyaltyRedemptionPoints, loyaltyDiscountIqd: phase4Terms.loyaltyDiscountIqd, rewardsEligibleSubtotal: phase4Terms.rewardsEligibleSubtotal, deliveryZoneId: delivery.zoneId, deliveryZoneName: delivery.zoneName, deliveryFee: delivery.fee, total: trustedTotal, paymentMethod, fibPaymentId, paymentStatus, userId: account.id };
       }
       try { trustedOrder = { ...trustedOrder, receiptImage: await persistReceiptImage(trustedOrder.receiptImage, env) }; }
       catch (exception) {
@@ -2829,11 +2841,9 @@ async function handleSync(request, env, account) {
       const orderInsert = env.DB.prepare("INSERT INTO orders (id, account_id, payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at")
         .bind(orderId, orderUserId, JSON.stringify(payload), String(order.date || now()), now());
       if (account.role === "owner") updates.push(orderInsert);
-      else customerOrderWrites.push({ orderInsert, values: [orderId, orderUserId, JSON.stringify(payload), String(order.date || now()), now()] });
+      else customerOrderWrites.push({ orderInsert, values: [orderId, orderUserId, JSON.stringify(payload), String(order.date || now()), now()], phase4Statements });
     }
     if (inventoryChanged) {
-      const operationKey = `inventory-txn:${crypto.randomUUID()}`;
-      const pendingToken = `pending:${crypto.randomUUID()}`;
       const productValue = JSON.stringify(products);
       const markerValue = JSON.stringify({ state: "pending", createdAt: now() });
       const transaction = [
@@ -2842,6 +2852,7 @@ async function handleSync(request, env, account) {
         env.DB.prepare("INSERT INTO user_state (account_id, key, value, updated_at) SELECT ?, ?, ?, ? WHERE changes()=1 ON CONFLICT(account_id, key) DO NOTHING")
           .bind(account.id, operationKey, pendingToken, now()),
       ];
+      for (const entry of customerOrderWrites) transaction.push(...(entry.phase4Statements || []));
       for (const entry of customerOrderWrites) {
         transaction.push(env.DB.prepare("INSERT INTO orders (id, account_id, payload, created_at, updated_at) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM user_state WHERE account_id=? AND key=? AND value=?) ON CONFLICT(id) DO NOTHING")
           .bind(...entry.values, account.id, operationKey, pendingToken));
@@ -2852,7 +2863,8 @@ async function handleSync(request, env, account) {
         requireD1WriteSuccess(results, "Order and inventory storage");
         if (Number(results?.[0]?.meta?.changes) !== 1) return error("Inventory changed on another device. Refresh your cart and submit the order again.", 409);
         if (Number(results?.[1]?.meta?.changes) !== 1) return error("The shared database could not confirm the order transaction.", 503);
-        if (customerOrderWrites.some((_, index) => Number(results?.[index + 2]?.meta?.changes) !== 1)) return error("The shared database could not confirm every order item.", 503);
+        const firstOrderWriteIndex = 2 + customerOrderWrites.reduce((total, entry) => total + (entry.phase4Statements || []).length, 0);
+        if (customerOrderWrites.some((_, index) => Number(results?.[firstOrderWriteIndex + index]?.meta?.changes) !== 1)) return error("The shared database could not confirm every order item.", 503);
       } catch { return error("The order could not be confirmed by the shared database. Inventory was not confirmed as changed.", 503); }
       await broadcastSync(env);
       if (account.role !== "owner") {
@@ -3069,6 +3081,7 @@ export async function onRequest({ request, env }) {
   }
   if (route.startsWith("auth/")) return handleAuth(request, env, route, secure);
   const account = await currentAccount(request, env);
+  if (route === "phase4/rewards" || route === "phase4/quote") return handleCustomerPhase4({ request, env, account, route, priceDetails: productPriceDetails });
   if (route === "owner-dashboard/v2" || route.startsWith("owner-dashboard/v2/")) return handleOwnerDashboardV2(request, env, account, route);
   if (route === "owner-dashboard/phase1" || route.startsWith("owner-dashboard/phase1/")) return handleOwnerDashboardPhase1(request, env, account, route);
   if (route === "staff-accounts" || route.startsWith("staff-accounts/")) return handleStaffAccounts(request, env, account, route, secure);

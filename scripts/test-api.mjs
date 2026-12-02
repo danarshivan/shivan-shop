@@ -291,6 +291,7 @@ class MemoryD1 {
   }
 
   async first(sql, values) {
+    if (sql.includes("FROM owner_phase4_settings")) return { singleton: 1, rewards_enabled: 0, earning_points: null, earning_spend_iqd: null, point_value_iqd: null, minimum_redeem_points: null, points_expire_days: null, combine_product_discounts: 0, combine_promotions: 0, combine_points: 0, exchange_enabled: 0, exchange_period_days: null };
     if (sql.includes("FROM orders WHERE id=?")) {
       const order = this.orders.get(values[0]);
       if (!order) return null;
