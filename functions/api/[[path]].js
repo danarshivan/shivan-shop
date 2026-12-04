@@ -1881,19 +1881,72 @@ async function handleOwnerDashboardV2(request, env, account, route) {
     }, 200, { "Cache-Control": "private, no-store" });
   }
 
-  if (route === "owner-dashboard/v2/products" && request.method === "GET") {
-    if (!ownerV2Permission(account, "products") && !ownerV2Permission(account, "inventory")) return error("Product or inventory permission is required.", 403);
+  if (route === 'owner-dashboard/v2/products' && request.method === 'GET') {
+    if (!ownerV2Permission(account, 'products') && !ownerV2Permission(account, 'inventory')) return error('Product or inventory permission is required.', 403);
     const branch = ownerV2BranchFor(url, account, staffBranchId, false);
     if (branch.response) return branch.response;
     const catalog = await ownerV2Catalog(env);
-    if (!catalog) return error("The shared product catalog is unavailable.", 503);
-    const result = catalog.products.filter(product => !branch.branchId || ownerV2ProductInBranch(product, branch.branchId)).map(product => ({
-      id: String(product.id), name: String(product.name || product.names?.en || "Product"), names: product.names || {},
-      image: String(product.image || product.images?.[0] || ""), images: Array.isArray(product.images) ? product.images : [],
-      category: String(product.category || ""), storeAvailability: String(product.storeAvailability || "unspecified"),
-      published: isCustomerProductPublished(product), variants: (product.variants || []).map(variant => ({ qrId: String(variant.qrId || "").toLowerCase(), color: String(variant.color || ""), size: String(variant.size || "") })),
-    }));
-    return json({ products: result }, 200, { "Cache-Control": "private, no-store" });
+    if (!catalog) return error('The shared product catalog is unavailable.', 503);
+    const canViewPrices = ownerV2Permission(account, 'prices');
+    const canViewInventory = ownerV2Permission(account, 'inventory');
+    const branchIds = branch.branchId ? [branch.branchId] : ['shop1', 'shop2'];
+    const inventoryRows = canViewInventory
+      ? await env.DB.prepare('SELECT product_id, branch_id, variant_qr_id, quantity, inventory_status FROM product_branch_inventory WHERE branch_id IN (' + branchIds.map(() => '?').join(',') + ')').bind(...branchIds).all()
+      : { results: [] };
+    const inventory = new Map((inventoryRows.results || []).map(row => [phase1InventoryKey(row.product_id, row.variant_qr_id, row.branch_id), row]));
+    const result = catalog.products.filter(product => !branch.branchId || ownerV2ProductInBranch(product, branch.branchId)).map(product => {
+      const variants = Array.isArray(product.variants) ? product.variants : [];
+      const branchStock = canViewInventory ? Object.fromEntries(branchIds.map(branchId => {
+        if (!ownerV2ProductInBranch(product, branchId)) return [branchId, { inventoryStatus: 'not_assigned', quantity: null, confirmedVariantCount: 0, totalVariants: variants.length }];
+        let quantity = 0;
+        let confirmedVariantCount = 0;
+        for (const variant of variants) {
+          const qrId = String(variant.qrId || '').toLowerCase();
+          const saved = inventory.get(phase1InventoryKey(product.id, qrId, branchId));
+          if (saved?.inventory_status === 'confirmed' && saved.quantity != null && Number.isSafeInteger(Number(saved.quantity)) && Number(saved.quantity) >= 0) {
+            quantity += Number(saved.quantity);
+            confirmedVariantCount += 1;
+          }
+        }
+        const complete = variants.length > 0 && confirmedVariantCount === variants.length && Number.isSafeInteger(quantity);
+        return [branchId, { inventoryStatus: complete ? 'confirmed' : 'needs_review', quantity: complete ? quantity : null, confirmedVariantCount, totalVariants: variants.length }];
+      })) : null;
+      const view = {
+        id: String(product.id), name: String(product.name || product.names?.en || 'Product'), names: product.names || {},
+        image: String(product.image || product.images?.[0] || ''), images: Array.isArray(product.images) ? product.images : [],
+        category: String(product.category || ''), storeAvailability: String(product.storeAvailability || 'unspecified'),
+        published: isCustomerProductPublished(product),
+        sizes: Array.isArray(product.sizes) ? product.sizes : [], colors: Array.isArray(product.colors) ? product.colors : [],
+        colorNames: Array.isArray(product.colorNames) ? product.colorNames : [], description: String(product.description || ''),
+        variants: variants.map(variant => {
+          const qrId = String(variant.qrId || '').toLowerCase();
+          const item = { qrId, color: String(variant.color || ''), size: String(variant.size || '') };
+          if (canViewInventory && isMainOwnerAccount(account) && Object.hasOwn(variant, 'stock')) item.stock = variant.stock;
+          else if (canViewInventory && branch.branchId) {
+            const saved = inventory.get(phase1InventoryKey(product.id, qrId, branch.branchId));
+            if (saved?.inventory_status === 'confirmed' && saved.quantity != null && Number.isSafeInteger(Number(saved.quantity))) item.stock = Number(saved.quantity);
+          }
+          return item;
+        })
+      };
+      if (canViewPrices) {
+        if (Object.hasOwn(product, 'price')) view.price = product.price;
+        if (Object.hasOwn(product, 'discount')) view.discount = product.discount;
+        if (Object.hasOwn(product, 'discountTimerEnabled')) view.discountTimerEnabled = product.discountTimerEnabled;
+        if (Object.hasOwn(product, 'discountEndsAt')) view.discountEndsAt = product.discountEndsAt;
+      }
+      if (canViewInventory) {
+        view.ownerV2BranchStock = branchStock;
+        view.ownerV2BranchIds = branchIds;
+        view.ownerV2InventoryVisible = true;
+        view.stock = branch.branchId && branchStock[branch.branchId]?.inventoryStatus === 'confirmed'
+          ? branchStock[branch.branchId].quantity
+          : null;
+      } else view.ownerV2InventoryVisible = false;
+      if (isMainOwnerAccount(account) && Object.hasOwn(product, 'isNewModel')) view.isNewModel = product.isNewModel;
+      return view;
+    });
+    return json({ products: result, branchId: branch.branchId || null }, 200, { 'Cache-Control': 'private, no-store' });
   }
 
   if (route === "owner-dashboard/v2/inventory" && request.method === "GET") {

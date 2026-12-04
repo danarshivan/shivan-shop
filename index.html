@@ -5941,8 +5941,10 @@ async function confirmCloudShopWrite(key,requestId=""){
 function ownerPanelHasPendingWork(){
   if(pendingImageCrop||ownerProductImageQueue)return true;
   const content=document.getElementById("ownerPanelContent");
-  if(content?.querySelector('form[data-shivan-draft-dirty="true"],form[data-saving="true"]'))return true;
-  return ownerPanel==="products"&&ownerProductMode==="form"&&Boolean(ownerProductWorkflowId);
+  const v2Content=document.getElementById("ownerV2Content");
+  const dirtySelector='form[data-shivan-draft-dirty="true"],form[data-saving="true"]';
+  if((typeof content?.querySelector==="function"&&content.querySelector(dirtySelector))||(typeof v2Content?.querySelector==="function"&&v2Content.querySelector(dirtySelector)))return true;
+  return Boolean(window.ownerV2ShellActive&&ownerProductMode==="form"&&ownerProductWorkflowId)||ownerPanel==="products"&&ownerProductMode==="form"&&Boolean(ownerProductWorkflowId);
 }
 
 function shouldRefreshOwnerPanelForCloudChanges(changedKeys){
@@ -11867,6 +11869,7 @@ function ownerNavigationHeaderMarkup(){
 
 function restoreOwnerNavigationEntry(entry){
   if(!entry||!isOwner())return false;
+  if(window.ownerV2ShellActive&&entry.panel!=="phase2"){if(typeof window.ownerV2Exit==="function")window.ownerV2Exit();return true;}
   if(ownerNavigationHasUnsavedDraft()){
     showToast("Save or cancel the current Owner draft before going back. Your work is still open.");
     window.history?.forward?.();
@@ -11913,8 +11916,9 @@ function ownerNavigateBack(){
 }
 
 function completeOwnerNestedEditNavigation(parentSnapshot,form){
-  if(!parentSnapshot)return false;
   if(form){form.dataset.saving="false";form.dataset.shivanDraftDirty="false";}
+  if(window.ownerV2ShellActive&&typeof window.ownerV2Back==="function")return window.ownerV2Back();
+  if(!parentSnapshot)return false;
   const current=ownerNavigationLedger.current(),previous=ownerNavigationLedger.previous();
   if(previous&&ownerNavigationIdentity(previous)===ownerNavigationIdentity(parentSnapshot)&&String(window.history?.state?.__shivanOwnerNavigationId||"")===String(current?.id||"")&&typeof window.history?.back==="function"){
     window.history.back();
@@ -11924,6 +11928,7 @@ function completeOwnerNestedEditNavigation(parentSnapshot,form){
 }
 
 function renderOwnerPanel(section=ownerPanel,options={}){
+  if(window.ownerV2ShellActive&&section!=="phase2"&&typeof window.ownerV2RouteModule==="function")return window.ownerV2RouteModule(section,options);
   if(section==="phase2"&&((!isOwner()&&!isStaffSession())||!ownerV2FeatureEnabled)){
     showToast(ownerDashboardText("The new Owner Dashboard is unavailable while its feature flag is off.","داشبۆردا نوو نە چالاکە دەمێ نیشانەیێ ناچالاک بیت.","لوحة المالك الجديدة غير متاحة ما دامت الميزة معطلة."));
     return false;
@@ -13084,10 +13089,14 @@ async function loadOwnerPosSalesSummary(box,range){
   }catch(error){if(target.isConnected)target.textContent=error.message||ownerDashboardText("In-store sales could not be loaded.","فرۆتنێن ناڤ فرۆشگەیێ نەهاتن بارکرن.","تعذر تحميل المبيعات داخل المتجر.");return false;}
 }
 
+function ownerInventoryIsCurrentPanel(){
+  return ownerPanel==="inventory"||Boolean(window.ownerV2QrInventoryActive?.());
+}
+
 async function renderOwnerInventory(box){
   if((!isOwner()&&!staffHasPermission("inventory"))||!box)return;
   const renderGeneration=++ownerInventoryRenderGeneration;
-  const renderIsCurrent=()=>renderGeneration===ownerInventoryRenderGeneration&&ownerPanel==="inventory";
+  const renderIsCurrent=()=>renderGeneration===ownerInventoryRenderGeneration&&ownerInventoryIsCurrentPanel();
   stopOwnerQrScanner();
   ownerQrRenderQueue=[];ownerQrSvgById.clear();ownerInventoryScannedVariant=null;ownerInventorySelectedProductId=null;ownerInventoryListPosition={windowY:0,viewTop:0,authTop:0};
   box.innerHTML=`<section class="owner-inventory-tools"><div id="ownerInventoryListView"><h3>QR product inventory</h3><p>Choose a product to view its color and size variants, exact QR codes, and shared stock.</p><p id="ownerInventoryStatus" class="owner-inventory-status" role="status" aria-live="polite">Loading shared inventory…</p><div class="owner-inventory-filter-row"><label for="ownerInventorySearch">Search products, colors, or sizes<input id="ownerInventorySearch" type="search" autocomplete="off" oninput="filterOwnerInventoryQr()" placeholder="Search QR inventory"></label><label for="ownerInventoryStockFilter">Stock status<select id="ownerInventoryStockFilter" onchange="filterOwnerInventoryQr()"><option value="all">All products</option><option value="in-stock">Has stock</option><option value="out-of-stock">Out of stock</option></select></label></div><div id="ownerInventoryProductGrid" class="owner-qr-product-grid" aria-live="polite"></div></div><div id="ownerInventoryDetailView" hidden></div></section>`;
@@ -13148,7 +13157,7 @@ function renderOwnerInventoryProductList(){
 }
 
 function filterOwnerInventoryQr(){
-  if(ownerPanel!=="inventory")return;
+  if(!ownerInventoryIsCurrentPanel())return;
   renderOwnerInventoryProductList();
 }
 
@@ -13184,24 +13193,30 @@ function renderOwnerInventoryProductQrDetails(productId){
 }
 
 function openOwnerInventoryProduct(productId){
-  if((!isOwner()&&!staffHasPermission("inventory"))||ownerPanel!=="inventory")return;
+  if((!isOwner()&&!staffHasPermission("inventory"))||!ownerInventoryIsCurrentPanel())return;
   const product=(Array.isArray(products)?products:[]).find(item=>String(item.id)===String(productId));
   if(!product)return;
-  ownerInventoryListPosition=readShopViewPosition("owner");
+  ownerInventoryListPosition=window.ownerV2QrInventoryActive?.()?{v2ContentY:document.getElementById("ownerV2Content")?.scrollTop||0}:readShopViewPosition("owner");
   ownerInventorySelectedProductId=product.id;
   const list=document.getElementById("ownerInventoryListView");const detail=document.getElementById("ownerInventoryDetailView");
   if(!list||!detail)return;
   renderOwnerInventoryProductQrDetails(product.id);
   list.hidden=true;detail.hidden=false;
-  restoreOwnerScrollPosition({windowY:0,viewTop:0,authTop:0});
+  if(!window.ownerV2QrInventoryActive?.())restoreOwnerScrollPosition({windowY:0,viewTop:0,authTop:0});
 }
 
 function closeOwnerInventoryProductDetails(){
-  if((!isOwner()&&!staffHasPermission("inventory"))||ownerPanel!=="inventory")return;
+  if((!isOwner()&&!staffHasPermission("inventory"))||!ownerInventoryIsCurrentPanel())return;
   const list=document.getElementById("ownerInventoryListView");const detail=document.getElementById("ownerInventoryDetailView");
   if(!list||!detail)return;
   detail.hidden=true;list.hidden=false;ownerInventorySelectedProductId=null;
-  requestAnimationFrame(()=>restoreOwnerScrollPosition(ownerInventoryListPosition));
+  requestAnimationFrame(()=>{
+    if(window.ownerV2QrInventoryActive?.()){
+      const content=document.getElementById("ownerV2Content");if(content)content.scrollTop=ownerInventoryListPosition?.v2ContentY||0;
+      return;
+    }
+    restoreOwnerScrollPosition(ownerInventoryListPosition);
+  });
 }
 
 function inspectOwnerInventoryVariant(qrId){
@@ -13244,7 +13259,7 @@ function selectVisibleOwnerInventoryQrs(checked){
 }
 
 function renderNextOwnerQrBatch(){
-  if(ownerPanel!=="inventory"||!ownerQrRenderQueue.length)return;
+  if(!ownerInventoryIsCurrentPanel()||!ownerQrRenderQueue.length)return;
   let rendered=0;
   while(ownerQrRenderQueue.length&&rendered<6){
     const item=ownerQrRenderQueue.shift();
@@ -13358,7 +13373,7 @@ async function startOwnerQrScanner(){
 
 function scanOwnerInventoryFrame(){
   const video=document.getElementById("ownerInventoryVideo");const canvas=document.getElementById("ownerInventoryCanvas");
-  if(!ownerInventoryStream||!video||!canvas||ownerPanel!=="inventory")return;
+  if(!ownerInventoryStream||!video||!canvas||!ownerInventoryIsCurrentPanel())return;
   if(video.readyState>=2&&!ownerInventoryScanBusy){
     ownerInventoryScanBusy=true;
     const width=Math.min(640,video.videoWidth||640);const height=Math.max(1,Math.round(width*(video.videoHeight||480)/(video.videoWidth||640)));
@@ -13844,7 +13859,7 @@ function renderOwnerProducts(box){
       const priceMarkup=canEditPrices?renderProductPricing(item,{badge:true}):`<span>${t("Price hidden","نرخ نادیارە","السعر مخفي")}</span>`;
       const offer=getProductPricing(item)?.discountPercent>0;
       const categoryName=categoryLabel(item.category||"");
-      const inventorySummary=canEditInventory?`${Number(item.stock)||0} ${t("in stock","دانە ل کۆگا","قطعة في المخزون")} · ${(item.variants||[]).length} ${t("variants","جۆر","خيارات")}`:productHasAvailableInventory(item)?t("In stock","بەردەست","متوفر"):t("Out of stock","بەردەست نەماوە","نفد من المخزون");
+      const inventorySummary=item.ownerV2InventoryVisible===true?((item.ownerV2BranchIds||[]).map(branchId=>{const branch=item.ownerV2BranchStock?.[branchId];const name=branchId==="shop1"?"Shivan Shop 1":"Shivan Shop 2";if(!branch||branch.inventoryStatus==="needs_review")return `${name} · ${t("Needs review","پێدڤی ب پشکنینێ","يحتاج إلى مراجعة")}`;if(branch.inventoryStatus==="not_assigned")return `${name} · ${t("Not assigned","نەهاتییە دیاریکرن","غير مخصص")}`;return `${name} · ${Number(branch.quantity).toLocaleString()} ${t("in stock","دانە ل کۆگا","قطعة في المخزون")}`;}).join(" · ")||t("Inventory unavailable","زانیاریێن کۆگایێ نینن","بيانات المخزون غير متاحة")):item.ownerV2InventoryVisible===false?t("Inventory access required","پێدڤی ب دەستگەهشتنێ یە","يلزم إذن المخزون"):canEditInventory?`${Number(item.stock)||0} ${t("in stock","دانە ل کۆگا","قطعة في المخزون")} · ${(item.variants||[]).length} ${t("variants","جۆر","خيارات")}`:productHasAvailableInventory(item)?t("In stock","بەردەست","متوفر"):t("Out of stock","بەردەست نەماوە","نفد من المخزون");
       return `<article class="owner-list-item ${isDiscountView?"owner-discount-product-card":""}" data-owner-product-card data-product-search="${escapeHtml(`${getProductName(item,"en")} ${getProductName(item,"ku")} ${getProductName(item,"ar")} ${categoryName}`.toLocaleLowerCase())}">
         <div class="owner-product-card-media"><img src="${escapeHtml(safeImageUrl(item.image))}" alt="${escapeHtml(getProductName(item))}" loading="lazy">${offer?`<span class="owner-product-card-offer">${t("Offer","ئۆفەر","عرض")}</span>`:""}</div>
         <div class="owner-list-copy owner-product-card-copy"><strong data-product-name-id="${item.id}">${escapeHtml(getProductName(item))}</strong><small>${escapeHtml(categoryName)} · ${escapeHtml(inventorySummary)}</small><div class="owner-product-card-price">${priceMarkup}${isDiscountView?`<span class="owner-product-status" data-offer="${offer}">${offer?t("Discount","داشکاندن","خصم"):t("No discount","بێ داشکاندن","بدون خصم")}</span>`:""}</div></div>
@@ -14155,7 +14170,7 @@ function editOwnerProduct(id){
   scrollOwnerTo("ownerProductForm");
 }
 
-function cancelProductEdit(){editingProductId=null;ownerProductWorkflowId="";ownerInventoryDraft.clear();ownerProductMode="list";completeOwnerNestedEditNavigation(captureOwnerNavigationSnapshot(readShopViewPosition("owner")),document.getElementById("ownerProductForm"))}
+function cancelProductEdit(){editingProductId=null;ownerProductWorkflowId="";ownerInventoryDraft.clear();ownerProductMode="list";if(window.ownerV2ShellActive)return window.ownerV2Back();completeOwnerNestedEditNavigation(captureOwnerNavigationSnapshot(readShopViewPosition("owner")),document.getElementById("ownerProductForm"))}
 
 async function deleteOwnerProduct(id){
   if(!isOwner()&&(!staffHasPermission("products")||!staffHasPermission("inventory"))) return;

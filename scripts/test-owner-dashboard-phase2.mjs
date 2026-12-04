@@ -12,7 +12,7 @@ db.exec(await migration("0001_shared_store.sql"));
 const now = new Date().toISOString();
 const qr = webcrypto.randomUUID();
 const customerId = "existing-customer-phase2";
-const product = { id: "phase2-shared-product", name: "Reviewable blouse", names: { en: "Reviewable blouse", ku: "بلوزە", ar: "بلوزة" }, price: 12000, discount: 10, stock: 9, storeAvailability: "both", published: true, image: "/assets/branding/shivan-shop-launch.jpg", variants: [{ qrId: qr, color: "#101010", size: "M", stock: 9 }] };
+const product = { id: "phase2-shared-product", name: "Reviewable blouse", names: { en: "Reviewable blouse", ku: "بلوزە", ar: "بلوزة" }, price: 48000, discount: 10, stock: 9, storeAvailability: "both", published: true, image: "/assets/branding/shivan-shop-launch.jpg", variants: [{ qrId: qr, color: "#101010", size: "M", stock: 9 }] };
 const productValue = JSON.stringify([product]);
 const onlineOrderId = "existing-online-order-phase2";
 db.prepare("INSERT INTO accounts (id, identifier, name, role, password_salt, password_hash, created_at) VALUES (?, ?, ?, 'customer', ?, ?, ?)").run(customerId, "customer-phase2@example.test", "Existing Customer", "salt", "hash", now);
@@ -104,6 +104,11 @@ assert.equal((await request("owner-dashboard/v2/transfers", { method: "POST", co
 
 const initialReview = await request("owner-dashboard/v2/review", { cookie: ownerCookie });
 assert.equal(initialReview.data.needsReview, 2);
+const unknownProducts = await request("owner-dashboard/v2/products?branchId=shop1", { cookie: ownerCookie });
+assert.equal(unknownProducts.data.products[0].price, 48000);
+assert.equal(unknownProducts.data.products[0].stock, null, "unknown stock is not rendered as zero before review");
+assert.equal(unknownProducts.data.products[0].ownerV2BranchStock.shop1.inventoryStatus, "needs_review");
+assert.equal(unknownProducts.data.products[0].ownerV2BranchStock.shop1.quantity, null);
 assert.ok(initialReview.data.items.every(item => item.quantity === null && item.inventoryStatus === "needs_review"), "NULL review rows remain unknown");
 const unknownScan = await request(`owner-dashboard/v2/scan?qr=${encodeURIComponent(qr)}`, { cookie: ownerCookie });
 assert.equal(unknownScan.response.status, 200, JSON.stringify(unknownScan.data)); assert.equal(unknownScan.data.branches.shop1.quantity, null); assert.equal(unknownScan.data.branches.shop1.inventoryStatus, "needs_review");
@@ -126,6 +131,23 @@ const reviewAgain = await request("owner-dashboard/v2/review", { cookie: ownerCo
 const shop2Item = reviewAgain.data.items.find(row => row.branchId === "shop2");
 const reConfirm = await request("owner-dashboard/v2/review", { method: "PUT", cookie: ownerCookie, body: { productId: product.id, qrId: qr, branchId: "shop2", quantity: 4, expectedUpdatedAt: shop2Item.updatedAt, requestId: webcrypto.randomUUID() } });
 assert.equal(reConfirm.response.status, 200);
+
+const ownerProductsBoth = await request("owner-dashboard/v2/products", { cookie: ownerCookie });
+assert.equal(ownerProductsBoth.response.status, 200);
+assert.equal(ownerProductsBoth.data.branchId, null);
+assert.equal(ownerProductsBoth.data.products[0].price, 48000, "authorized product list includes the exact saved IQD price used by QR Inventory");
+assert.deepEqual(ownerProductsBoth.data.products[0].ownerV2BranchStock.shop1, { inventoryStatus: "confirmed", quantity: 6, confirmedVariantCount: 1, totalVariants: 1 });
+assert.deepEqual(ownerProductsBoth.data.products[0].ownerV2BranchStock.shop2, { inventoryStatus: "confirmed", quantity: 4, confirmedVariantCount: 1, totalVariants: 1 });
+assert.equal(ownerProductsBoth.data.products[0].stock, null, "combined store view never substitutes shared legacy stock for branch totals");
+const ownerProductsShop2 = await request("owner-dashboard/v2/products?branchId=shop2", { cookie: ownerCookie });
+assert.equal(ownerProductsShop2.data.products[0].stock, 4, "selected store stock uses confirmed branch inventory, not the shared catalog stock of 9");
+assert.deepEqual(ownerProductsShop2.data.products[0].ownerV2BranchIds, ["shop2"]);
+const employeeProducts = await request("owner-dashboard/v2/products", { cookie: staffCookie });
+assert.equal(employeeProducts.response.status, 200);
+assert.equal(Object.hasOwn(employeeProducts.data.products[0], "price"), false, "employees without price permission do not receive prices");
+assert.deepEqual(employeeProducts.data.products[0].ownerV2BranchIds, ["shop1"], "employee product data is scoped to its assigned branch");
+assert.equal(employeeProducts.data.products[0].stock, 6);
+assert.equal((await request("owner-dashboard/v2/products?branchId=shop2", { cookie: staffCookie })).response.status, 403, "employee product data cannot be switched to another branch");
 
 const staffInventory = await request("owner-dashboard/v2/inventory?branchId=shop1", { cookie: staffCookie });
 assert.equal(staffInventory.response.status, 200); assert.equal(staffInventory.data.items[0].quantity, 6);
@@ -174,8 +196,10 @@ const ui = await readFile(new URL("../owner-dashboard-v2.js", import.meta.url), 
 const css = await readFile(new URL("../owner-dashboard-v2.css", import.meta.url), "utf8");
 const build = await readFile(new URL("./build.mjs", import.meta.url), "utf8");
 assert.match(html, /owner-dashboard-v2\.js/); assert.match(html, /owner-dashboard-v2\.css/);
+assert.match(html, /item.ownerV2InventoryVisible===true[\s\S]*?item.ownerV2BranchStock/, "new dashboard product cards read branch-specific inventory and preserve unknown states");
 assert.match(html, /section==="phase2"/); assert.match(ui, /ownerV2FeatureEnabled/); assert.match(ui, /getUserMedia\(\{ video: \{ facingMode: \{ ideal: "environment" \}/);
-assert.match(ui, /setTab\("scan"\); return true/); assert.match(ui, /ownerV2SaveReview/); assert.match(ui, /ownerV2SubmitTransfer/);
+assert.match(ui, /setTab\("scan"\); return true/); assert.match(ui, /ownerV2SaveReview/);
+assert.match(ui, /state.productsLoading || state.productsBranchId !== selectedBranch()/, "Products never show totals cached for the previously selected store"); assert.match(ui, /ownerV2SubmitTransfer/);
 assert.match(css, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/); assert.match(css, /safe-area-inset-bottom/); assert.match(build, /owner-dashboard-v2\.js/);
 assert.match(css, /@media\(max-width:350px\)[\s\S]*?white-space:nowrap/, "the centered dashboard wordmark stays on one line at the 320px breakpoint");
 assert.match(css, /@media\(min-width:700px\)[\s\S]*?\.app\.owner-v2-active\{max-width:1100px/, "the Owner shell expands cleanly for desktop dashboard layouts");

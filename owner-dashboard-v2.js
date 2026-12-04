@@ -3,7 +3,7 @@
 var ownerV2FeatureEnabled = false;
 (function () {
   "use strict";
-  const state = { role: "", permissions: [], phase3Permissions: [], branches: [], selectedBranchId: "", tab: "home", page: "", bootstrap: null, products: [], inventory: null, review: null, alerts: null, activity: null, transfers: null, sales: null, variant: null, selectedSaleBranchId: "", paymentMethod: "not_recorded", phase3Data: {}, phase3Period: "month", phase4Data: {}, phase4Config: null, invoice: null, saving: false };
+  const state = { role: "", permissions: [], phase3Permissions: [], branches: [], selectedBranchId: "", tab: "home", page: "", pageHistory: [], bootstrap: null, products: [], productsBranchId: null, productsLoading: false, productsLoadId: 0, inventory: null, review: null, alerts: null, activity: null, transfers: null, sales: null, variant: null, selectedSaleBranchId: "", paymentMethod: "not_recorded", phase3Data: {}, phase3Period: "month", phase3OrderId: "", phase3OrderFilter: "all", phase4Data: {}, phase4Config: null, invoice: null, saving: false };
   let cameraStream = null, cameraGeneration = 0, cameraTimer = 0, cameraBusy = false, torchOn = false;
   const branchName = id => id === "shop1" ? "Shivan Shop 1" : id === "shop2" ? "Shivan Shop 2" : "";
   const phase4Translations = {
@@ -81,6 +81,9 @@ var ownerV2FeatureEnabled = false;
   const branchSelector = () => state.role === "owner"
     ? `<label class="owner-v2-store-picker"><span>${safe(text("Current store"))}</span><select aria-label="${safe(text("Choose a store"))}" onchange="ownerV2SetBranch(this.value)"><option value="">${safe(text("Choose a store"))}</option>${state.branches.map(branch => `<option value="${safe(branch.id)}" ${selectedBranch() === branch.id ? "selected" : ""}>${safe(branch.name)}</option>`).join("")}</select></label>`
     : `<span class="owner-v2-assignment">${safe(branchName(state.selectedBranchId))}</span>`;
+  const unreadAlertCount = () => { try { return Number(ownerSmartAlertUnreadCount()) || 0; } catch { return 0; } };
+  const unreadOrderCount = () => { try { const alerts = readOwnerSmartAlertState()?.alerts || []; return alerts.filter(alert => alert.type === "new_order" && !alert.readAt).length; } catch { return 0; } };
+  const badgeMarkup = (count, label) => count ? `<span class="owner-v2-nav-badge" aria-label="${count} ${safe(label)}">${count > 99 ? "99+" : count}</span>` : "";
 
   function launchMarkup() {
     return `<section class="owner-v2-launcher" id="ownerV2Launcher"><div><span class="owner-v2-kicker">${safe(text("PHASE 2 · FEATURE FLAGGED"))}</span><h3>${safe(text("New Owner Dashboard"))}</h3><p>${safe(text("Branch inventory, secure Scan & Sell, alerts, and owner tools."))}</p></div><button type="button" onclick="openOwnerDashboardPhase2()">${safe(text("Open new dashboard"))} <span aria-hidden="true">›</span></button></section>`;
@@ -115,12 +118,15 @@ var ownerV2FeatureEnabled = false;
   }
 
   function renderDashboard(box) {
+    const enteringShell = window.ownerV2ShellActive !== true;
+    window.ownerV2ShellActive = true;
+    if (enteringShell) { const app = document.getElementById("mainApp"); if (app) app.scrollTop = 0; }
     stopCamera();
     state.tab = "home"; state.page = ""; state.variant = null; state.saving = false;
     box.innerHTML = `<section class="owner-v2-root" aria-label="${safe(text("New Owner Dashboard"))}">
-      <header class="owner-v2-header"><button type="button" class="owner-v2-back" onclick="ownerNavigateBack()" aria-label="${safe(text("Back"))}">‹</button>${branchSelector()}</header>
+      <header class="owner-v2-header"><div class="owner-v2-brand"><strong>${safe(text("Shivan Shop"))}</strong><small>${safe(text("Owner Dashboard"))}</small></div>${branchSelector()}</header>
       <main class="owner-v2-content" id="ownerV2Content" aria-live="polite"><p class="owner-v2-loading">${safe(text("Loading secure store data…"))}</p></main>
-      <nav class="owner-v2-bottom-nav" aria-label="${safe(text("Owner navigation"))}"><button data-v2-tab="home" onclick="ownerV2SetTab('home')"><span aria-hidden="true">⌂</span><small>${safe(text("Home"))}</small></button><button data-v2-tab="scan" onclick="ownerV2SetTab('scan')"><span aria-hidden="true">⌗</span><small>${safe(text("Scan"))}</small></button><button data-v2-tab="alerts" onclick="ownerV2SetTab('alerts')"><span aria-hidden="true">◉</span><small>${safe(text("Alerts"))}</small></button><button data-v2-tab="profile" onclick="ownerV2SetTab('profile')"><span aria-hidden="true">♙</span><small>${safe(text("Profile"))}</small></button></nav>
+      <nav class="owner-v2-bottom-nav" aria-label="${safe(text("Owner navigation"))}"><button data-v2-tab="home" onclick="ownerV2SetTab('home')"><span aria-hidden="true">⌂</span><small>${safe(text("Dashboard"))}</small></button><button data-v2-tab="orders" onclick="ownerV2SetTab('orders')"><span aria-hidden="true">▤</span><small>${safe(text("Orders"))}</small>${badgeMarkup(unreadOrderCount(), text("unread orders"))}</button><button class="owner-v2-scan-tab" data-v2-tab="scan" onclick="ownerV2SetTab('scan')"><span aria-hidden="true">⌗</span><small>${safe(text("Scan"))}</small></button><button data-v2-tab="alerts" onclick="ownerV2SetTab('alerts')"><span aria-hidden="true">◉</span><small>${safe(text("Alerts"))}</small>${badgeMarkup(unreadAlertCount(), text("unread alerts"))}</button><button data-v2-tab="profile" onclick="ownerV2SetTab('profile')"><span aria-hidden="true">♙</span><small>${safe(text("Profile"))}</small></button></nav>
     </section>`;
     api("bootstrap").then(result => {
       if (ownerPanel !== "phase2" || !box.isConnected) return;
@@ -137,14 +143,23 @@ var ownerV2FeatureEnabled = false;
   function renderPage() {
     const content = document.getElementById("ownerV2Content");
     if (!content) return;
+    window.ownerV2CurrentPage = state.page;
     document.querySelectorAll(".owner-v2-bottom-nav [data-v2-tab]").forEach(button => {
       const active = button.dataset.v2Tab === state.tab;
       button.classList.toggle("active", active); if (active) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
     });
+    document.querySelectorAll(".owner-v2-bottom-nav [data-v2-tab='orders'] .owner-v2-nav-badge").forEach(badge => badge.remove());
+    document.querySelectorAll(".owner-v2-bottom-nav [data-v2-tab='alerts'] .owner-v2-nav-badge").forEach(badge => badge.remove());
+    const orderTab = document.querySelector(".owner-v2-bottom-nav [data-v2-tab='orders']"), alertTab = document.querySelector(".owner-v2-bottom-nav [data-v2-tab='alerts']");
+    if (orderTab && unreadOrderCount()) orderTab.insertAdjacentHTML("beforeend", badgeMarkup(unreadOrderCount(), text("unread orders")));
+    if (alertTab && unreadAlertCount()) alertTab.insertAdjacentHTML("beforeend", badgeMarkup(unreadAlertCount(), text("unread alerts")));
+    if (["products", "product-editor", "categories", "discounts", "banners", "employees", "settings", "settings-appearance", "settings-information", "settings-notifications", "settings-delivery", "settings-security", "settings-backup", "customer-notifications"].includes(state.page)) return renderEmbeddedModule(content);
     if (state.page === "inventory") return renderInventory(content);
+    if (state.page === "qr-inventory") return renderQrInventory(content);
     if (state.page === "review") return renderReview(content);
     if (state.page === "transfers") return renderTransfers(content);
     if (state.page === "history") return renderHistory(content);
+    if (state.page === "phase3-order-detail") return renderPhase3OrderDetail(content);
     if (state.page === "products") return renderProducts(content);
     if (state.page === "sales") return renderSales(content);
     if (state.page.startsWith("phase3-")) return renderPhase3(content);
@@ -156,8 +171,10 @@ var ownerV2FeatureEnabled = false;
   }
 
   function setTab(tab) {
-    if (!["home", "scan", "alerts", "profile"].includes(tab)) return false;
-    state.page = ""; state.tab = tab; state.variant = null;
+    if (!["home", "orders", "scan", "alerts", "profile"].includes(tab)) return false;
+    if (state.page === "product-editor" && ownerProductMode === "form" && ownerProductWorkflowId) { showToast(text("Save or cancel the current product draft before changing sections.")); return false; }
+    state.page = ""; state.pageHistory = []; state.tab = tab; state.variant = null;
+    if (tab === "orders") { if (!can3("orders")) { renderPage(); return false; } state.page = "phase3-orders"; renderPage(); loadPhase3("phase3-orders"); return true; }
     if (tab === "scan") {
       if (!can("inventory")) { renderPage(); return false; }
       let permission;
@@ -171,13 +188,24 @@ var ownerV2FeatureEnabled = false;
   }
 
   function setBranch(branchId) {
+    if (state.page === "product-editor" && ownerProductMode === "form" && ownerProductWorkflowId) { showToast(text("Save or cancel the current product draft before changing stores.")); return false; }
     if (state.role === "employee") return false;
     if (branchId && !state.branches.some(branch => branch.id === branchId)) return false;
-    state.selectedBranchId = branchId; state.inventory = null; state.activity = null; state.alerts = null; renderPage();
-    if (state.page === "inventory") loadInventory();
+    state.selectedBranchId = branchId;
+    if (state.page === "phase3-order-detail") { state.page = "phase3-orders"; state.pageHistory = []; state.phase3OrderId = ""; }
+    const picker = document.querySelector(".owner-v2-store-picker select");
+    if (picker && picker.value !== branchId) picker.value = branchId;
+    state.inventory = null; state.activity = null; state.alerts = null; state.transfers = null; state.sales = null;
+    if (["products", "product-editor", "categories", "discounts"].includes(state.page)) { state.productsBranchId = null; state.productsLoading = true; }
+    renderPage();
+    if (["products", "product-editor", "categories", "discounts"].includes(state.page)) loadProducts();
+    else if (state.page === "inventory") loadInventory();
     else if (state.page === "history") loadActivity();
+    else if (state.page === "transfers") loadTransfers();
+    else if (state.page === "sales") loadSales();
     else if (state.tab === "alerts") loadAlerts();
     else if (state.page.startsWith("phase3-")) loadPhase3(state.page);
+    else if (["phase4-promos", "phase4-alerts", "phase4-couriers", "phase4-exchanges"].includes(state.page)) loadPhase4(state.page);
     return true;
   }
 
@@ -196,13 +224,12 @@ var ownerV2FeatureEnabled = false;
   function homeMarkup() {
     const count = Number(state.bootstrap?.productCount) || 0;
     const review = Number(state.bootstrap?.reviewCount) || 0;
-    return `<section class="owner-v2-welcome"><span class="owner-v2-kicker">${safe(text("SHIVAN SHOP · OWNER"))}</span><h2>${safe(text("Your stores, clearly managed."))}</h2><p>${safe(text("One shared catalog. Confirmed stock tracked separately by store."))}</p></section>
+    return `<section class="owner-v2-welcome"><span class="owner-v2-kicker">${safe(text("OWNER WORKSPACE"))}</span><h2>${safe(text("Your stores, clearly managed."))}</h2><p>${safe(text("One shared catalog. Confirmed stock tracked separately by store."))}</p></section>
       <section class="owner-v2-stats"><article><strong>${count}</strong><small>${safe(text("Shared products"))}</small></article><article><strong>${review}</strong><small>${safe(text("Quantities needing review"))}</small></article></section>
-      ${can("inventory") ? `<button class="owner-v2-scan-primary" onclick="ownerV2SetTab('scan')"><span aria-hidden="true">⌗</span><span><strong>${safe(text("Scan & Sell"))}</strong><small>${safe(text("Start a branch sale"))}</small></span><b aria-hidden="true">›</b></button>` : ""}
       <div class="owner-v2-section-title"><h3>${safe(text("Select a store"))}</h3><span>${state.role === "employee" ? safe(text("Assigned access")) : safe(text("Branch inventory"))}</span></div>
       <section class="owner-v2-branch-cards">${state.branches.map(branch => `<button type="button" class="owner-v2-branch-card ${selectedBranch() === branch.id ? "selected" : ""}" onclick="ownerV2SetBranch('${safe(branch.id)}')"><span class="owner-v2-store-icon" aria-hidden="true">▣</span><strong>${safe(branch.name)}</strong><small>${selectedBranch() === branch.id ? safe(text("Selected store")) : safe(text("Select this store"))}</small><span aria-hidden="true">›</span></button>`).join("")}</section>
       <div class="owner-v2-section-title"><h3>${safe(text("Management"))}</h3><span>${safe(text("Permission-based tools"))}</span></div>
-      <section class="owner-v2-action-grid">${can("products") || isMainOwner() ? `<button onclick="ownerV2Navigate('products')"><span>◇</span><strong>${safe(text("Products"))}</strong><small>${safe(text("Shared IDs and catalog"))}</small></button><button onclick="ownerV2OpenLegacy('categories')"><span>▤</span><strong>${safe(text("Categories"))}</strong><small>${safe(text("Images, order, visibility"))}</small></button>` : ""}${can("inventory") ? `<button onclick="ownerV2Navigate('inventory')"><span>▦</span><strong>${safe(text("Branch inventory"))}</strong><small>${safe(text("Stock, alerts, history"))}</small></button><button onclick="ownerV2Navigate('history')"><span>◷</span><strong>${safe(text("Stock history"))}</strong><small>${safe(text("Audited changes"))}</small></button>` : ""}${isMainOwner() ? `<button onclick="ownerV2Navigate('review')"><span>✓</span><strong>${safe(text("Review inventory"))}</strong><small>${review} ${safe(text("rows need explicit review"))}</small></button>${can("inventory") ? `<button onclick="ownerV2Navigate('transfers')"><span>⇄</span><strong>${safe(text("Stock transfers"))}</strong><small>${safe(text("Secure branch transfer"))}</small></button>` : ""}<button onclick="ownerV2OpenLegacy('settings-staff-accounts')"><span>♙</span><strong>${safe(text("Employee access"))}</strong><small>${safe(text("Accounts and permissions"))}</small></button>` : ""}</section>
+       <section class="owner-v2-action-grid">${can("products") || isMainOwner() ? `<button onclick="ownerV2Navigate('products')"><span>◇</span><strong>${safe(text("Products"))}</strong><small>${safe(text("Shared IDs and catalog"))}</small></button><button onclick="ownerV2Navigate('categories')"><span>▤</span><strong>${safe(text("Categories"))}</strong><small>${safe(text("Images, order, visibility"))}</small></button><button onclick="ownerV2Navigate('discounts')"><span>%</span><strong>${safe(text("Discounts & Promo Codes"))}</strong><small>${safe(text("Offers and usage limits"))}</small></button>` : ""}${can("inventory") ? `<button onclick="ownerV2Navigate('inventory')"><span>▦</span><strong>${safe(text("Branch inventory"))}</strong><small>${safe(text("Confirmed stock by store"))}</small></button><button onclick="ownerV2Navigate('qr-inventory')"><span>▧</span><strong>${safe(text("QR Inventory"))}</strong><small>${safe(text("Product variants and QR codes"))}</small></button><button onclick="ownerV2Navigate('history')"><span>◷</span><strong>${safe(text("Stock history"))}</strong><small>${safe(text("Audited changes"))}</small></button>` : ""}${isMainOwner() ? `<button onclick="ownerV2Navigate('review')"><span>✓</span><strong>${safe(text("Review inventory"))}</strong><small>${review} ${safe(text("rows need explicit review"))}</small></button>${can("inventory") ? `<button onclick="ownerV2Navigate('transfers')"><span>⇄</span><strong>${safe(text("Stock transfers"))}</strong><small>${safe(text("Secure branch transfer"))}</small></button>` : ""}<button onclick="ownerV2Navigate('employees')"><span>♙</span><strong>${safe(text("Employees & Permissions"))}</strong><small>${safe(text("Accounts and access"))}</small></button><button onclick="ownerV2Navigate('banners')"><span>▧</span><strong>${safe(text("Banners"))}</strong><small>${safe(text("Store promotions"))}</small></button>` : ""}</section>
       ${can("reports") ? `<button class="owner-v2-wide-action" onclick="ownerV2Navigate('sales')">${safe(text("In-store sales report"))} <span aria-hidden="true">›</span></button>` : ""}
       ${phase3ToolsMarkup()}
       ${phase4ToolsMarkup()}`;
@@ -210,7 +237,7 @@ var ownerV2FeatureEnabled = false;
 
   function phase4ToolsMarkup() {
     const tools = [];
-    if (isMainOwner()) tools.push(["phase4-settings", "Rewards & exchange rules", "Configure values before activating"], ["phase4-promos", "Discounts & promo codes", "Targeted offers and usage limits"], ["phase4-customers", "Customer management", "Profiles, orders, spending, points"], ["phase4-couriers", "Delivery & couriers", "Existing zones plus branch couriers"], ["phase4-exchanges", "Exchanges", "Owner controlled · disabled by default"], ["phase4-appearance", "Appearance & settings", "Open existing store settings"]);
+    if (isMainOwner()) tools.push(["settings", "Store Settings", "Open all management and account settings"], ["phase4-settings", "Rewards & exchange rules", "Configure values before activating"], ["phase4-promos", "Discounts & promo codes", "Targeted offers and usage limits"], ["phase4-customers", "Customer management", "Profiles, orders, spending, points"], ["phase4-couriers", "Delivery & couriers", "Existing zones plus branch couriers"], ["phase4-exchanges", "Exchanges", "Owner controlled · disabled by default"], ["phase4-appearance", "Appearance & settings", "Open existing store settings"]);
     if (can("notifications")) tools.push(["phase4-alerts", "Smart alerts & preferences", "Existing in-app and push channels"]);
     if (!isMainOwner() && can("customer_information")) tools.push(["phase4-customers", "Customer management", "Profiles, orders, spending, points"]);
     if (!tools.length) return "";
@@ -219,7 +246,6 @@ var ownerV2FeatureEnabled = false;
 
   function phase3ToolsMarkup() {
     const tools = [
-      ["orders", "phase3-orders", "Orders & fulfillment", "داخوازی و گەهاندن", "الطلبات والتنفيذ", "Branch reservations and fulfillment"],
       ["sales", "phase3-sales", "Sales", "فرۆتن", "المبيعات", "QR and online transactions"],
       ["reports", "phase3-reports", "Financial reports", "راپۆرتێن دارایی", "التقارير المالية", "Daily, weekly, monthly, yearly"],
       ["expenses", "phase3-expenses", "Expenses", "خەرجی", "المصروفات", "Branch expense records"],
@@ -238,20 +264,180 @@ var ownerV2FeatureEnabled = false;
   function renderHome(content) { content.innerHTML = homeMarkup(); }
 
   async function loadProducts() {
-    const path = `products${selectedBranch() ? `?branchId=${encodeURIComponent(selectedBranch())}` : ""}`;
-    try { const result = await api(path); state.products = result.products || []; if (state.page === "products" || state.page === "transfers") renderPage(); return state.products; }
-    catch (error) { showToast(error.message || text("Products could not be loaded.")); state.products = []; return []; }
+    const branchId = selectedBranch();
+    const loadId = ++state.productsLoadId;
+    state.productsBranchId = branchId; state.productsLoading = true;
+    if (["products", "product-editor", "categories", "discounts", "transfers"].includes(state.page)) renderPage();
+    const path = `products${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ""}`;
+    try {
+      const result = await api(path);
+      if (loadId !== state.productsLoadId || selectedBranch() !== branchId) return state.products;
+      state.products = result.products || []; products = state.products;
+      state.productsBranchId = result.branchId || branchId; state.productsLoading = false;
+      if (["products", "product-editor", "categories", "discounts", "transfers"].includes(state.page)) renderPage();
+      return state.products;
+    } catch (error) {
+      if (loadId !== state.productsLoadId || selectedBranch() !== branchId) return state.products;
+      state.products = []; products = state.products; state.productsBranchId = branchId; state.productsLoading = false;
+      showToast(error.message || text("Products could not be loaded."));
+      if (["products", "product-editor", "categories", "discounts", "transfers"].includes(state.page)) renderPage();
+      return [];
+    }
+  }
+
+  function embeddedHeading(title) {
+    return '<div class="owner-v2-page-heading"><button type="button" onclick="ownerV2Back()" aria-label="' + safe(text("Back")) + '">‹</button><div><h2>' + safe(text(title)) + '</h2><p>' + safe(selectedBranch() ? branchName(selectedBranch()) : text("Both stores")) + '</p></div></div>';
+  }
+
+  function renderEmbeddedModule(content) {
+    const titles = {
+      products: "Products", "product-editor": "Edit Product", categories: "Categories", discounts: "Discounts & Promo Codes", banners: "Banners", employees: "Employees & Permissions",
+      settings: "Store Settings", "settings-appearance": "Appearance", "settings-information": "Store Information", "customer-notifications": "Customer Notifications",
+      "settings-notifications": "Notifications", "settings-delivery": "Delivery & Orders", "settings-security": "Security", "settings-backup": "Backup & Sync"
+    };
+    const page = state.page;
+    if (["products", "product-editor", "discounts"].includes(page) && !(isMainOwner() || (page === "products" ? can("products") : can("prices")))) {
+      content.innerHTML = '<div class="owner-v2-empty">' + safe(text("This module is not included in your access permissions.")) + '</div>'; return false;
+    }
+    if (page === "categories" && !isMainOwner()) { content.innerHTML = '<div class="owner-v2-empty">' + safe(text("Only the Main Owner can manage categories.")) + '</div>'; return false; }
+    if (page === "banners" && !isMainOwner()) { content.innerHTML = '<div class="owner-v2-empty">' + safe(text("Only the Main Owner can manage banners.")) + '</div>'; return false; }
+    if (["employees", "settings", "settings-appearance", "settings-information", "settings-notifications", "settings-delivery", "settings-security", "settings-backup", "customer-notifications"].includes(page) && !isMainOwner()) {
+      content.innerHTML = '<div class="owner-v2-empty">' + safe(text("This section is limited to the Main Owner.")) + '</div>'; return false;
+    }
+    content.innerHTML = embeddedHeading(page === "product-editor" ? (editingProductId ? "Edit Product" : "Add Product") : (titles[page] || "Management")) + '<div id="ownerV2EmbeddedModule" class="owner-v2-embedded-module' + (page === "product-editor" ? " owner-v2-product-editor-page" : "") + '"></div>';
+    const host = content.querySelector("#ownerV2EmbeddedModule");
+    ownerPanel = "phase2";
+    if (["products", "product-editor", "categories", "discounts"].includes(page)) {
+      ownerProductMode = page === "categories" ? "categories" : (page === "product-editor" || ownerProductMode === "form") ? "form" : "list";
+      if (page !== "product-editor") ownerDashboardNavKey = page;
+      else if (ownerDashboardNavKey !== "discounts") ownerDashboardNavKey = "products";
+      products = state.products || products;
+      renderOwnerProducts(host);
+      host.querySelector(".owner-product-nav")?.remove();
+      if (page === "product-editor") {
+        const basicPanel = host.querySelector("#ownerProductBasicPanel");
+        const names = basicPanel?.querySelector(".owner-product-name-fields");
+        if (basicPanel && names) {
+          const layout = document.createElement("div"); layout.className = "owner-v2-product-basic-layout";
+          const photo = document.createElement("div"); photo.className = "owner-v2-product-photo-preview";
+          const record = (products || []).find(item => String(item.id) === String(editingProductId));
+          photo.innerHTML = record?.image ? `<img src="${safe(safeImageUrl(record.image))}" alt="${safe(getProductName(record))}">` : `<span aria-hidden="true">◇</span><small>${safe(text("Product photo preview"))}</small>`;
+          const photoEdit = document.createElement("button"); photoEdit.type = "button"; photoEdit.className = "owner-v2-product-photo-edit"; photoEdit.setAttribute("aria-label", text("Edit product photos")); photoEdit.textContent = "✎";
+          photoEdit.addEventListener("click", () => selectOwnerProductEditorTab("photos")); photo.append(photoEdit);
+          basicPanel.insertBefore(layout, names); layout.append(photo, names);
+        }
+        const variantsTab = host.querySelector('[data-owner-product-tab="inventory"]');
+        if (variantsTab) variantsTab.textContent = text("Variants", "جۆر و هەڵبژاردن", "الخيارات");
+        const priceInput = host.querySelector("#ownerProductPrice");
+        const priceLabel = priceInput?.closest("label");
+        if (priceLabel?.firstChild?.nodeType === 3) priceLabel.firstChild.nodeValue = text("Price per piece (IQD)", "نرخا هەر دانەیەک (IQD)", "سعر القطعة (دينار عراقي)");
+        const descriptionInput = host.querySelector("#ownerProductDescription");
+        const descriptionLabel = descriptionInput?.closest("label");
+        if (descriptionLabel?.firstChild?.nodeType === 3) descriptionLabel.firstChild.nodeValue = text("Description (optional)", "کورتە زانیاری (ئارەزوومەندانە)", "الوصف (اختياري)");
+        host.querySelector(".owner-product-editor-head button[type=submit]")?.remove();
+        const saveButton = host.querySelector(".owner-product-save-actions button[type=submit]");
+        if (saveButton) saveButton.textContent = text("Save Product", "بەرهەم پاشەکەفت بکە", "احفظ المنتج");
+      }
+      return true;
+    }
+    const renderers = {
+      banners: renderOwnerAds,
+      employees: renderOwnerStaffAccounts,
+      "settings-appearance": renderOwnerAppearance,
+      "settings-information": renderOwnerStoreInformation,
+      "settings-notifications": renderOwnerNotificationSettings,
+      "customer-notifications": renderOwnerCustomerNotifications,
+      "settings-delivery": renderOwnerDeliverySettings,
+      "settings-security": renderOwnerSecuritySettings,
+      "settings-backup": renderOwnerBackupSync
+    };
+    if (page === "settings") {
+      host.innerHTML = '<div class="owner-v2-action-grid">' + [
+        ["settings-appearance", "Appearance"], ["settings-information", "Store Information"], ["settings-notifications", "Notifications"],
+        ["settings-delivery", "Delivery & Orders"], ["settings-security", "Security"], ["settings-backup", "Backup & Sync"], ["employees", "Employee accounts & permissions"], ["customer-notifications", "Customer Notifications"]
+      ].map(([route, title]) => '<button type="button" onclick="ownerV2Navigate(\'' + route + '\')"><strong>' + safe(text(title)) + '</strong><span aria-hidden="true">›</span></button>').join("") + '</div>';
+      return true;
+    }
+    const renderer = renderers[page];
+    if (typeof renderer !== "function") { host.innerHTML = '<div class="owner-v2-empty">' + safe(text("This section is unavailable.")) + '</div>'; return false; }
+    renderer(host);
+    return true;
+  }
+
+  function routeManagementModule(section, options = {}) {
+    if (!window.ownerV2ShellActive) return false;
+    const routes = {
+      dashboard: "", products: "products", categories: "categories", discounts: "discounts", ads: "banners", banners: "banners",
+      "qr-inventory": "qr-inventory", inventory: "inventory",
+      appearance: "settings-appearance", colors: "settings-appearance", "settings-appearance": "settings-appearance",
+      "settings-information": "settings-information", "settings-notifications": "settings-notifications",
+      "settings-delivery": "settings-delivery", "settings-security": "settings-security",
+      "settings-backup": "settings-backup", "settings-staff-accounts": "employees", "customer-notifications": "customer-notifications",
+      "store-settings": "settings", settings: "settings"
+    };
+    let target = routes[section];
+    if (section === "products" && !options.forceRoute) {
+      if (ownerProductMode === "form") target = "product-editor";
+      else if (ownerProductMode === "categories") target = "categories";
+      else if (ownerDashboardNavKey === "discounts") target = "discounts";
+    }
+    if (section === "alerts") { if (!isMainOwner() && !can("notifications")) return false; return setTab("alerts"); }
+    if (target === undefined) { showToast(text("This destination is not available inside the new dashboard.")); return false; }
+    if (section === "dashboard") { state.pageHistory = []; state.page = ""; state.tab = "home"; renderPage(); return true; }
+    if (target === "categories" && !isMainOwner()) return false;
+    if (target === "banners" && !isMainOwner()) return false;
+    if (target === "discounts" && !(isMainOwner() || can("prices"))) return false;
+    if (target === "qr-inventory" && !isMainOwner()) return false;
+    if (["products", "product-editor"].includes(target) && !(isMainOwner() || can("products"))) return false;
+    if (["inventory", "qr-inventory", "review", "transfers", "history"].includes(target) && !(isMainOwner() || can("inventory"))) return false;
+    if (["settings-staff-accounts", "settings-appearance", "settings-information", "settings-notifications", "settings-delivery", "settings-security", "settings-backup", "customer-notifications"].includes(section) && !isMainOwner()) return false;
+    ownerPanel = "phase2";
+    if (state.page === "product-editor" && target === "products" && ownerProductMode !== "form") return navigateTo("");
+    if (target !== state.page) navigateTo(target);
+    else renderPage();
+    return true;
+  }
+
+  function exitDashboard() {
+    if (ownerProductMode === "form" && ownerProductWorkflowId) { showToast(text("Save or cancel the current product draft before leaving.")); return false; }
+    stopCamera(); window.ownerV2ShellActive = false; window.ownerV2CurrentPage = "";
+    document.querySelector(".app")?.classList.remove("owner-v2-active");
+    if (typeof window.openView === "function") return window.openView("home");
+    return false;
+  }
+
+  async function headerBack() {
+    if (state.page === "product-editor" && ownerProductMode === "form" && ownerProductWorkflowId) {
+      if (!await showOwnerConfirm(text("Discard this product draft and return?", "ڤێ پڕۆژەیا بەرهەمێ هەڵبوەشێنە و ڤەگەڕە؟", "هل تريد إلغاء مسودة المنتج والعودة؟"))) return false;
+      if (typeof cancelProductEdit === "function") return cancelProductEdit();
+      return false;
+    }
+    return state.page ? navigateTo("") : exitDashboard();
   }
 
   function renderProducts(content) {
-    content.innerHTML = `<div class="owner-v2-page-heading"><button onclick="ownerV2Navigate('')" aria-label="${safe(text("Back"))}">‹</button><div><h2>${safe(text("Products"))}</h2><p>${safe(text("One shared product record across both stores."))}</p></div></div><div class="owner-v2-inline-actions">${can("products") || isMainOwner() ? `<button class="owner-v2-primary" onclick="ownerV2OpenLegacy('products')">${safe(text("Manage products"))}</button>` : ""}<button class="owner-v2-secondary" onclick="ownerV2OpenLegacy('categories')">${safe(text("Manage categories"))}</button></div><div class="owner-v2-product-list">${state.products.length ? state.products.map(product => `<article class="owner-v2-product-row"><img src="${safe(safeImageUrl(product.image || product.images?.[0] || ""))}" alt="" loading="lazy"><div><strong>${safe(product.name)}</strong><small>${safe(text("Shared product ID"))}: ${safe(product.id)}</small><small>${safe(text("Store assignment"))}: ${safe(product.storeAvailability === "unspecified" ? text("Unspecified") : product.storeAvailability === "both" ? text("Both stores") : branchName(product.storeAvailability))} · ${Number(product.variants?.length) || 0} ${safe(text("variants"))}</small></div><button type="button" onclick="ownerV2EditProduct(this)" data-product-id="${safe(product.id)}" aria-label="${safe(text("Edit product"))}">›</button></article>`).join("") : `<div class="owner-v2-empty">${safe(text("No products are available for this store."))}</div>`}</div>`;
+    ownerDashboardNavKey = "products";
+    ownerProductMode = ownerProductMode === "form" ? "form" : "list";
+    if (state.productsLoading || state.productsBranchId !== selectedBranch()) {
+      content.innerHTML = `${embeddedHeading("Products")}<div class="owner-v2-loading">${safe(text("Loading products for this store…"))}</div>`;
+      return;
+    }
+    renderOwnerProducts(content);
   }
-
   function renderInventory(content) {
     if (!selectedBranch()) { content.innerHTML = `<div class="owner-v2-page-heading"><h2>${safe(text("Branch inventory"))}</h2></div><div class="owner-v2-empty">${safe(text("Choose a store above to view its inventory."))}</div>`; return; }
     const items = state.inventory?.items || [];
     content.innerHTML = `<div class="owner-v2-page-heading"><button onclick="ownerV2Navigate('')">‹</button><div><h2>${safe(text("Branch inventory"))}</h2><p>${safe(branchName(selectedBranch()))} · ${Number(state.inventory?.needsReview) || 0} ${safe(text("need review"))}</p></div><button class="owner-v2-icon-button" onclick="ownerV2Navigate('history')" aria-label="${safe(text("Stock history"))}">◷</button></div><div class="owner-v2-inline-actions"><button class="owner-v2-secondary" onclick="ownerV2Navigate('review')">${safe(text("Review quantities"))}</button><button class="owner-v2-secondary" onclick="ownerV2Navigate('history')">${safe(text("Stock history"))}</button></div><div class="owner-v2-inventory-list">${items.length ? items.map(item => `<article class="owner-v2-inventory-row" data-product-id="${safe(item.productId)}" data-qr="${safe(item.qrId)}"><div class="owner-v2-inventory-main"><img src="${safe(safeImageUrl(item.image))}" alt="" loading="lazy"><div><strong>${safe(item.productName)}</strong><small>${safe(item.size || text("One size"))} · ${safe(item.color || text("Color unspecified"))}</small><span class="${item.inventoryStatus === "confirmed" ? "confirmed" : "needs-review"}">${item.inventoryStatus === "confirmed" ? `${safe(text("Confirmed stock"))}: ${Number(item.quantity)}` : safe(text("Needs owner review · quantity unknown"))}</span></div></div>${item.inventoryStatus === "confirmed" ? `<div class="owner-v2-adjust-row"><input class="owner-v2-adjust-quantity" type="number" min="1" max="999999" step="1" inputmode="numeric" placeholder="${safe(text("Qty"))}" aria-label="${safe(text("Adjustment quantity"))}"><button onclick="ownerV2AdjustInventory(this,1)">+ ${safe(text("Add"))}</button><button class="remove" onclick="ownerV2AdjustInventory(this,-1)">− ${safe(text("Remove"))}</button></div>` : `<small class="owner-v2-muted">${safe(text("Exact stock stays unknown until reviewed."))}</small>`}</article>`).join("") : `<div class="owner-v2-empty">${safe(text("No branch variants are available."))}</div>`}</div>`;
     if (!state.inventory) { content.querySelector(".owner-v2-inventory-list").innerHTML = `<div class="owner-v2-loading">${safe(text("Loading branch inventory…"))}</div>`; }
+  }
+
+  function renderQrInventory(content) {
+    if (!isMainOwner()) { content.innerHTML = `<div class="owner-v2-empty">${safe(text("QR Inventory is limited to the Main Owner."))}</div>`; return false; }
+    content.innerHTML = `<div class="owner-v2-page-heading"><button type="button" onclick="ownerV2Navigate('')" aria-label="${safe(text("Back"))}">‹</button><div><h2>${safe(text("QR Inventory"))}</h2><p>${safe(selectedBranch() ? branchName(selectedBranch()) : text("Shared product variants and QR codes"))}</p></div></div><div id="ownerV2QrInventory" class="owner-v2-embedded-module owner-v2-qr-inventory"></div>`;
+    const host = content.querySelector("#ownerV2QrInventory");
+    if (typeof window.renderOwnerInventory !== "function") { host.innerHTML = `<div class="owner-v2-empty">${safe(text("QR Inventory is unavailable right now."))}</div>`; return false; }
+    window.renderOwnerInventory(host);
+    return true;
   }
 
   async function loadInventory() {
@@ -305,7 +491,9 @@ var ownerV2FeatureEnabled = false;
     if (!can("notifications")) { content.innerHTML = `<div class="owner-v2-page-heading"><h2>${safe(text("Alerts"))}</h2></div><div class="owner-v2-empty">${safe(text("Notifications permission is required to view store alerts."))}</div>`; return; }
     const alerts = state.alerts?.alerts || [];
     const thresholds = state.alerts?.thresholdByBranch || {};
-    content.innerHTML = `<div class="owner-v2-page-heading"><div><h2>${safe(text("Store alerts"))}</h2><p>${alerts.length} ${safe(text("confirmed low-stock variants"))}</p></div><button class="owner-v2-icon-button" onclick="ownerV2RefreshAlerts()">↻</button></div>${isMainOwner() ? `<section class="owner-v2-thresholds"><strong>${safe(text("Low-stock alert thresholds"))}</strong>${state.branches.map(branch => `<label>${safe(branch.name)}<input type="number" min="0" max="1000000" step="1" value="${Number(thresholds[branch.id] ?? 5)}" data-threshold-branch="${safe(branch.id)}"><button onclick="ownerV2SaveThreshold(this)">${safe(text("Save"))}</button></label>`).join("")}</section>` : ""}<div class="owner-v2-alert-list">${alerts.map(item => `<article class="owner-v2-alert-row"><span class="${item.status === "out_of_stock" ? "critical" : "warning"}">${item.status === "out_of_stock" ? "!" : "◷"}</span><div><strong>${safe(item.productName)}</strong><small>${safe(branchName(item.branchId))} · ${safe(item.size || "—")} · ${safe(item.color || "—")}</small></div><b>${item.quantity == null ? safe(text("Low stock")) : `${Number(item.quantity)} ${safe(text("left"))}`}</b></article>`).join("")}${state.alerts?.error ? `<p class="owner-v2-error">${safe(state.alerts.error)}</p>` : ""}${state.alerts && !alerts.length ? `<div class="owner-v2-empty">${safe(text("No confirmed low-stock alerts."))}</div>` : ""}</div>`;
+    content.innerHTML = `<div class="owner-v2-page-heading"><div><h2>${safe(text("Alerts"))}</h2><p>${unreadAlertCount()} ${safe(text("unread alerts"))} · ${alerts.length} ${safe(text("confirmed low-stock variants"))}</p></div><button class="owner-v2-icon-button" onclick="ownerV2RefreshAlerts()" aria-label="${safe(text("Refresh alerts"))}">↻</button></div><section class="owner-v2-smart-alert-embed"><div id="ownerV2SmartAlerts"></div></section>${isMainOwner() ? `<section class="owner-v2-thresholds"><strong>${safe(text("Low-stock alert thresholds"))}</strong>${state.branches.map(branch => `<label>${safe(branch.name)}<input type="number" min="0" max="1000000" step="1" value="${Number(thresholds[branch.id] ?? 5)}" data-threshold-branch="${safe(branch.id)}"><button onclick="ownerV2SaveThreshold(this)">${safe(text("Save"))}</button></label>`).join("")}</section>` : ""}<div class="owner-v2-alert-list">${alerts.map(item => `<article class="owner-v2-alert-row"><span class="${item.status === "out_of_stock" ? "critical" : "warning"}">${item.status === "out_of_stock" ? "!" : "◷"}</span><div><strong>${safe(item.productName)}</strong><small>${safe(branchName(item.branchId))} · ${safe(item.size || "—")} · ${safe(item.color || "—")}</small></div><b>${item.quantity == null ? safe(text("Low stock")) : `${Number(item.quantity)} ${safe(text("left"))}`}</b></article>`).join("")}${state.alerts?.error ? `<p class="owner-v2-error">${safe(state.alerts.error)}</p>` : ""}${state.alerts && !alerts.length ? `<div class="owner-v2-empty">${safe(text("No confirmed low-stock alerts."))}</div>` : ""}</div>`;
+    const smartAlerts = content.querySelector("#ownerV2SmartAlerts");
+    if (smartAlerts && typeof renderOwnerSmartAlerts === "function") renderOwnerSmartAlerts(smartAlerts, false);
   }
 
   async function saveThreshold(button) {
@@ -319,7 +507,7 @@ var ownerV2FeatureEnabled = false;
 
   function renderProfile(content) {
     const account = cloudAccount || {};
-    const actions = `${can("products") || isMainOwner() ? `<button onclick="ownerV2Navigate('products')">${safe(text("Products"))}<span>›</span></button><button onclick="ownerV2OpenLegacy('categories')">${safe(text("Categories"))}<span>›</span></button>` : ""}${can("inventory") ? `<button onclick="ownerV2Navigate('inventory')">${safe(text("Branch inventory"))}<span>›</span></button><button onclick="ownerV2Navigate('history')">${safe(text("Stock history"))}<span>›</span></button>` : ""}${isMainOwner() ? `<button onclick="ownerV2Navigate('review')">${safe(text("Inventory review"))}<span>›</span></button>${can("inventory") ? `<button onclick="ownerV2Navigate('transfers')">${safe(text("Stock transfers"))}<span>›</span></button>` : ""}<button onclick="ownerV2OpenLegacy('settings-staff-accounts')">${safe(text("Employee accounts & permissions"))}<span>›</span></button>` : ""}${can("reports") ? `<button onclick="ownerV2Navigate('sales')">${safe(text("In-store sales report"))}<span>›</span></button>` : ""}<button class="logout" onclick="ownerV2Logout()">${safe(text("Log out"))}<span>↗</span></button>`;
+    const actions = `${can("products") || isMainOwner() ? `<button onclick="ownerV2Navigate('products')">${safe(text("Products"))}<span>›</span></button><button onclick="ownerV2Navigate('categories')">${safe(text("Categories"))}<span>›</span></button>` : ""}${can("inventory") ? `<button onclick="ownerV2Navigate('inventory')">${safe(text("Branch inventory"))}<span>›</span></button><button onclick="ownerV2Navigate('history')">${safe(text("Stock history"))}<span>›</span></button>` : ""}${isMainOwner() ? `<button onclick="ownerV2Navigate('review')">${safe(text("Inventory review"))}<span>›</span></button>${can("inventory") ? `<button onclick="ownerV2Navigate('transfers')">${safe(text("Stock transfers"))}<span>›</span></button>` : ""}<button onclick="ownerV2Navigate('employees')">${safe(text("Employee accounts & permissions"))}<span>›</span></button>` : ""}${can("reports") ? `<button onclick="ownerV2Navigate('sales')">${safe(text("In-store sales report"))}<span>›</span></button>` : ""}<button class="logout" onclick="ownerV2Logout()">${safe(text("Log out"))}<span>↗</span></button>`;
     content.innerHTML = `<section class="owner-v2-profile-card"><span class="owner-v2-profile-icon">♙</span><div><h2>${safe(text("Owner profile"))}</h2><p>${safe(account.name || account.identifier || text("Authorized account"))}</p><small>${state.role === "owner" ? safe(text("Main Owner · access to both stores")) : safe(branchName(state.selectedBranchId))}</small></div></section><section class="owner-v2-profile-menu">${actions}</section>`;
   }
 
@@ -429,8 +617,25 @@ var ownerV2FeatureEnabled = false;
   }
   function phase3NextStatus(current) { return current === "reserved" ? ["processing", "cancelled"] : current === "processing" ? ["shipped", "cancelled"] : current === "shipped" ? ["delivered"] : []; }
 
+  function phase3OrderAmount(order) { return (Array.isArray(order?.lines) ? order.lines : []).reduce((sum, line) => sum + (Number(line.unitPrice) || 0) * (Number(line.quantity) || 0), 0); }
+  function phase3SetOrderFilter(filter) { state.phase3OrderFilter = filter; renderPage(); }
+  function phase3OpenOrder(orderId) { state.phase3OrderId = String(orderId || ""); if (!state.phase3OrderId) return false; return navigateTo("phase3-order-detail"); }
   function phase3RenderOrders(content, data) {
-    content.innerHTML = `${phase3Heading("Orders & Fulfillment", "داخوازی و گەهاندن", "الطلبات والتنفيذ")}<p class="owner-v2-p3-note">${safe(text("Each item is reserved against confirmed branch stock. A customer order can be fulfilled by both stores.", "هەر بەرهەم ب ستۆکا پشتڕاستکری یا لقەکێ دهێتە پاشەکەفتکرن. داخوازییەک دکارە هەردوو لقان تێدا بن.", "يتم حجز كل منتج من مخزون الفرع المؤكد. يمكن تنفيذ طلب العميل من كلا الفرعين."))}</p><div class="owner-v2-p3-list">${(data?.orders || []).map(phase3OrderMarkup).join("")}${data && !data.orders?.length ? `<div class="owner-v2-empty">${safe(text("No eligible online orders are available.", "هیچ داخوازییەکا ئینتەرنێتی یا گونجاو نینە.", "لا توجد طلبات إلكترونية مؤهلة."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading branch orders…"))}</div>` : ""}</div>`;
+    const orders = [...(Array.isArray(data?.orders) ? data.orders : [])].sort((a,b) => {
+      const completed = order => ["delivered","completed","complete","cancelled","canceled","rejected"].includes(String(order?.status || "").toLowerCase());
+      return Number(completed(a)) - Number(completed(b)) || (Date.parse(b.createdAt || "") || 0) - (Date.parse(a.createdAt || "") || 0);
+    });
+    const filters = [["all","All"],["new","New"],["processing","Processing"],["shipped","Shipped"],["history","Completed & Cancelled"]];
+    const normalized = order => String(order?.status || "").trim().toLowerCase();
+    const matches = order => state.phase3OrderFilter === "all" || (state.phase3OrderFilter === "new" ? ["new","pending"].includes(normalized(order)) : state.phase3OrderFilter === "history" ? ["delivered","completed","complete","cancelled","canceled","rejected"].includes(normalized(order)) : normalized(order) === state.phase3OrderFilter);
+    const visible = orders.filter(matches);
+    content.innerHTML = `${phase3Heading("Orders", "داخوازی", "الطلبات")}<div class="owner-v2-order-filters" role="group" aria-label="${safe(text("Filter orders"))}">${filters.map(([key,label]) => `<button type="button" class="${state.phase3OrderFilter === key ? "active" : ""}" aria-pressed="${state.phase3OrderFilter === key}" onclick="ownerV2SetOrderFilter('${key}')">${safe(text(label))}</button>`).join("")}</div><div class="owner-v2-order-list">${visible.map(order => { const line = (order.lines || []).find(item => item.image); const count = (order.lines || []).reduce((sum,item) => sum + (Number(item.quantity) || 0), 0); const date = order.createdAt && Number.isFinite(Date.parse(order.createdAt)) ? new Date(order.createdAt).toLocaleString() : "—"; return `<button class="owner-v2-order-summary" type="button" onclick="ownerV2OpenOrder('${safe(order.id)}')"><img src="${safe(safeImageUrl(line?.image || ""))}" alt="" loading="lazy"><span class="owner-v2-order-copy"><strong>Order #${safe(order.id)}</strong><small>${safe(date)} · ${count} ${safe(text(count === 1 ? "item" : "items"))}</small><b>${phase3Money(phase3OrderAmount(order))}</b></span><span class="owner-v2-order-status">${safe(order.status || text("Unknown status"))}</span><span aria-hidden="true">›</span></button>`; }).join("")}${data && !visible.length ? `<div class="owner-v2-empty">${safe(text(orders.length ? "No orders in this status." : "No eligible online orders are available.", "ڤێ چەشنە داخوازی نینن.", "لا توجد طلبات بهذه الحالة."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading branch orders…"))}</div>` : ""}</div>`;
+  }
+  function renderPhase3OrderDetail(content) {
+    const order = (state.phase3Data["phase3-orders"]?.orders || []).find(item => String(item.id) === state.phase3OrderId);
+    const heading = `<div class="owner-v2-page-heading"><button type="button" onclick="ownerV2Navigate('')" aria-label="${safe(text("Back"))}">‹</button><div><h2>${safe(text("Order Details"))}</h2><p>${safe(selectedBranch() ? branchName(selectedBranch()) : text("Both stores"))}</p></div></div>`;
+    if (!order) { content.innerHTML = `${heading}<div class="owner-v2-empty">${safe(text("This order is not available in the selected store."))}</div>`; return; }
+    content.innerHTML = `${heading}<div class="owner-v2-order-detail-meta"><strong>Order #${safe(order.id)}</strong><span>${safe(order.status || text("Unknown status"))}</span><small>${safe(order.createdAt && Number.isFinite(Date.parse(order.createdAt)) ? new Date(order.createdAt).toLocaleString() : "—")}</small><b>${phase3Money(phase3OrderAmount(order))}</b></div>${phase3OrderMarkup(order)}`;
   }
 
   function phase3RenderSales(content, data) {
@@ -503,7 +708,7 @@ var ownerV2FeatureEnabled = false;
     "phase4-exchanges": ["exchanges", "Exchanges"],
   };
   async function loadPhase4(page = state.page) {
-    if (page === "phase4-appearance") { openLegacy("settings-appearance"); return true; }
+    if (page === "phase4-appearance") { navigateTo("settings-appearance"); return true; }
     const config = phase4Pages[page]; if (!config) return false;
     if (!isMainOwner() && page !== "phase4-alerts" && !(page === "phase4-customers" && can("customer_information"))) { state.phase4Data[page] = { error: text("This module is limited to authorized accounts.") }; renderPage(); return false; }
     state.phase4Data[page] = null; renderPage();
@@ -518,7 +723,7 @@ var ownerV2FeatureEnabled = false;
   function renderPhase4Couriers(config, data) {
     const couriers = data?.couriers || [], assignments = data?.assignments || [];
     const branchOptions = `<option value="shop1">${safe(text("Shivan Shop 1"))}</option><option value="shop2">${safe(text("Shivan Shop 2"))}</option>`;
-    return `${phase4Heading(config[1])}<div class="owner-v2-inline-actions"><button class="owner-v2-secondary" onclick="ownerV2OpenLegacy('settings-delivery')">${safe(text("Manage delivery zones and fees"))}</button></div>${isMainOwner() ? `<form class="owner-v2-p3-form" onsubmit="return false"><label>${safe(text("Store"))}<select id="p4CourierBranch">${branchOptions.replace(`value="${selectedBranch()}"`, `value="${selectedBranch()}" selected`)}</select></label><label>${safe(text("Courier name"))}<input id="p4CourierName" maxlength="120"></label><label>${safe(text("Phone"))}<input id="p4CourierPhone" maxlength="60"></label><button class="owner-v2-primary" onclick="ownerV2CreateCourier()">${safe(text("Save courier"))}</button></form>` : ""}<h3 class="owner-v2-p4-subheading">${safe(text("Courier accounts"))}</h3><div class="owner-v2-p3-list">${couriers.map(row => `<article class="owner-v2-p3-card owner-v2-p4-courier-editor"><div class="owner-v2-p3-card-head"><div><strong>${safe(row.name)}</strong><small>${safe(branchName(row.branchId))} · ${safe(row.phone || text("No phone recorded"))}</small></div><span class="owner-v2-p3-status">${safe(row.active ? text("Active") : text("Inactive"))}</span></div>${isMainOwner() ? `<label>${safe(text("Name"))}<input data-p4-courier-name value="${safe(row.name)}" maxlength="120"></label><label>${safe(text("Phone"))}<input data-p4-courier-phone value="${safe(row.phone || "")}" maxlength="60"></label><div class="owner-v2-p4-actions"><button class="owner-v2-secondary" onclick="ownerV2UpdateCourier('${safe(row.id)}',this)">${safe(text("Save details"))}</button><button class="owner-v2-secondary" onclick="ownerV2SetCourierActive('${safe(row.id)}',${!row.active})">${safe(row.active ? text("Deactivate") : text("Activate"))}</button></div>` : ""}</article>`).join("")}${data && !couriers.length ? `<div class="owner-v2-empty">${safe(text("No couriers are configured."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading couriers…"))}</div>` : ""}</div><h3 class="owner-v2-p4-subheading">${safe(text("Active delivery assignments"))}</h3><div class="owner-v2-p3-list">${assignments.map(row => { const options = couriers.filter(courier => courier.active && courier.branchId === row.branchId).map(courier => `<option value="${safe(courier.id)}" ${courier.id === row.courierId ? "selected" : ""}>${safe(courier.name)}</option>`).join(""); return `<article class="owner-v2-p3-card owner-v2-p4-assignment"><div class="owner-v2-p3-card-head"><div><strong>${safe(row.productName)} · ${Number(row.quantity)} ${safe(text("items"))}</strong><small>${safe(row.orderId)} · ${safe(branchName(row.branchId))} · ${safe(text(row.status))}</small></div><span class="owner-v2-p3-status">${safe(row.courierName || text("Unassigned"))}</span></div><label>${safe(text("Assign courier"))}<select data-p4-assignment-courier><option value="">${safe(text("Unassigned"))}</option>${options}</select></label><button class="owner-v2-secondary" onclick="ownerV2AssignCourier('${safe(row.fulfillmentId)}',this)">${safe(text("Save assignment"))}</button></article>`; }).join("")}${data && !assignments.length ? `<div class="owner-v2-empty">${safe(text("No active deliveries need a courier."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading delivery assignments…"))}</div>` : ""}</div>`;
+    return `${phase4Heading(config[1])}<div class="owner-v2-inline-actions"><button class="owner-v2-secondary" onclick="ownerV2Navigate('settings-delivery')">${safe(text("Manage delivery zones and fees"))}</button></div>${isMainOwner() ? `<form class="owner-v2-p3-form" onsubmit="return false"><label>${safe(text("Store"))}<select id="p4CourierBranch">${branchOptions.replace(`value="${selectedBranch()}"`, `value="${selectedBranch()}" selected`)}</select></label><label>${safe(text("Courier name"))}<input id="p4CourierName" maxlength="120"></label><label>${safe(text("Phone"))}<input id="p4CourierPhone" maxlength="60"></label><button class="owner-v2-primary" onclick="ownerV2CreateCourier()">${safe(text("Save courier"))}</button></form>` : ""}<h3 class="owner-v2-p4-subheading">${safe(text("Courier accounts"))}</h3><div class="owner-v2-p3-list">${couriers.map(row => `<article class="owner-v2-p3-card owner-v2-p4-courier-editor"><div class="owner-v2-p3-card-head"><div><strong>${safe(row.name)}</strong><small>${safe(branchName(row.branchId))} · ${safe(row.phone || text("No phone recorded"))}</small></div><span class="owner-v2-p3-status">${safe(row.active ? text("Active") : text("Inactive"))}</span></div>${isMainOwner() ? `<label>${safe(text("Name"))}<input data-p4-courier-name value="${safe(row.name)}" maxlength="120"></label><label>${safe(text("Phone"))}<input data-p4-courier-phone value="${safe(row.phone || "")}" maxlength="60"></label><div class="owner-v2-p4-actions"><button class="owner-v2-secondary" onclick="ownerV2UpdateCourier('${safe(row.id)}',this)">${safe(text("Save details"))}</button><button class="owner-v2-secondary" onclick="ownerV2SetCourierActive('${safe(row.id)}',${!row.active})">${safe(row.active ? text("Deactivate") : text("Activate"))}</button></div>` : ""}</article>`).join("")}${data && !couriers.length ? `<div class="owner-v2-empty">${safe(text("No couriers are configured."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading couriers…"))}</div>` : ""}</div><h3 class="owner-v2-p4-subheading">${safe(text("Active delivery assignments"))}</h3><div class="owner-v2-p3-list">${assignments.map(row => { const options = couriers.filter(courier => courier.active && courier.branchId === row.branchId).map(courier => `<option value="${safe(courier.id)}" ${courier.id === row.courierId ? "selected" : ""}>${safe(courier.name)}</option>`).join(""); return `<article class="owner-v2-p3-card owner-v2-p4-assignment"><div class="owner-v2-p3-card-head"><div><strong>${safe(row.productName)} · ${Number(row.quantity)} ${safe(text("items"))}</strong><small>${safe(row.orderId)} · ${safe(branchName(row.branchId))} · ${safe(text(row.status))}</small></div><span class="owner-v2-p3-status">${safe(row.courierName || text("Unassigned"))}</span></div><label>${safe(text("Assign courier"))}<select data-p4-assignment-courier><option value="">${safe(text("Unassigned"))}</option>${options}</select></label><button class="owner-v2-secondary" onclick="ownerV2AssignCourier('${safe(row.fulfillmentId)}',this)">${safe(text("Save assignment"))}</button></article>`; }).join("")}${data && !assignments.length ? `<div class="owner-v2-empty">${safe(text("No active deliveries need a courier."))}</div>` : data === null ? `<div class="owner-v2-loading">${safe(text("Loading delivery assignments…"))}</div>` : ""}</div>`;
   }
   function renderPhase4(content) {
     const config = phase4Pages[state.page]; const data = state.phase4Data[state.page];
@@ -577,7 +782,7 @@ var ownerV2FeatureEnabled = false;
   async function createExchange() { return phase4Action("exchanges", { orderId: phase4Value("p4ExchangeOrder"), fulfillmentId: phase4Value("p4ExchangeFulfillment"), branchId: phase4Value("p4ExchangeBranch"), sourceProductId: phase4Value("p4ExchangeSourceProduct"), sourceQrId: phase4Value("p4ExchangeSourceQr"), sourceQuantity: phase4Value("p4ExchangeSourceQty"), replacementProductId: phase4Value("p4ExchangeReplacementProduct"), replacementQrId: phase4Value("p4ExchangeReplacementQr"), replacementQuantity: phase4Value("p4ExchangeReplacementQty"), priceDifferencePaymentMethod: phase4Value("p4ExchangePaymentMethod"), requestId: id() }, "Exchange recorded."); }
 
   async function phase3Action(path, body, success, method = "POST") {
-    try { await api(`phase3/${path}`, { method, body: JSON.stringify(body) }); showToast(text(success, success, success)); await loadPhase3(); return true; }
+    try { await api(`phase3/${path}`, { method, body: JSON.stringify(body) }); showToast(text(success, success, success)); const page = state.page === "phase3-order-detail" ? "phase3-orders" : state.page; await loadPhase3(page); if (state.page === "phase3-order-detail") renderPage(); return true; }
     catch (error) { showToast(error.message || text("The change could not be saved.")); return false; }
   }
   const phase3Value = id => document.getElementById(id)?.value ?? "";
@@ -719,11 +924,6 @@ var ownerV2FeatureEnabled = false;
     } catch (error) { state.saving = false; showToast(error.message || text("The sale was not confirmed. Check stock and try again.")); if (button) button.disabled = false; return false; }
   }
 
-  function openLegacy(route) {
-    stopCamera();
-    if (ownerPanelHasPendingWork()) { showToast(text("Save or finish the current Owner change before switching sections.")); return false; }
-    return renderOwnerPanel(route);
-  }
 
   function editProduct(button) {
     const productId = button?.dataset.productId; if (!productId) return false;
@@ -732,7 +932,37 @@ var ownerV2FeatureEnabled = false;
   }
 
   async function saveReviewLegacy(button) { return saveReview(button); }
-  function navigateTo(page) { state.page = page; if (!page) state.tab = "home"; stopCamera(); renderPage(); if (page === "inventory") loadInventory(); else if (page === "review") loadReview(); else if (page === "transfers") loadProducts().then(loadTransfers); else if (page === "history") loadActivity(); else if (page === "products") loadProducts(); else if (page === "sales") loadSales(); else if (page.startsWith("phase3-")) loadPhase3(page); else if (page.startsWith("phase4-")) loadPhase4(page); return true; }
+  function navigateTo(page) {
+    if (page === "phase4-appearance") page = "settings-appearance";
+    if (page === "qr-inventory" && !isMainOwner()) { showToast(text("QR Inventory is limited to the Main Owner.")); return false; }
+    if (["inventory", "qr-inventory", "review", "transfers", "history"].includes(page) && !(isMainOwner() || can("inventory"))) { showToast(text("This module is not included in your access permissions.")); return false; }
+    const isLeavingProductDraft = state.page === "product-editor" && ownerProductMode === "form" && ownerProductWorkflowId && page !== "product-editor";
+    if (isLeavingProductDraft) { showToast(text("Save or cancel the current product draft before changing sections.")); return false; }
+    let restorePosition = null;
+    if (!page) {
+      const previous = state.pageHistory.pop();
+      state.page = previous?.page || ""; state.tab = previous?.tab || "home"; restorePosition = previous?.scroll || null;
+    } else if (page !== state.page) state.pageHistory.push({ page: state.page, tab: state.tab, scroll: { windowY: window.scrollY || 0, appY: document.getElementById("mainApp")?.scrollTop || 0, contentY: document.getElementById("ownerV2Content")?.scrollTop || 0 } });
+    state.page = page;
+    if (page === "phase3-orders" || page === "phase3-order-detail") state.tab = "orders";
+    if (page === "product-editor") ownerProductMode = "form";
+    stopCamera(); renderPage();
+    requestAnimationFrame(() => {
+      const content = document.getElementById("ownerV2Content");
+      const app = document.getElementById("mainApp");
+      if (restorePosition) { if (app) app.scrollTop = restorePosition.appY || 0; if (content) content.scrollTop = restorePosition.contentY || 0; window.scrollTo(0, restorePosition.windowY || 0); }
+      else { if (app) app.scrollTop = 0; if (content) content.scrollTop = 0; window.scrollTo(0, 0); }
+    });
+    if (page === "inventory") loadInventory();
+    else if (page === "review") loadReview();
+    else if (page === "transfers") { if (!state.products.length) loadProducts().then(loadTransfers); else loadTransfers(); }
+    else if (page === "history") loadActivity();
+    else if (["products", "product-editor", "categories", "discounts"].includes(page)) loadProducts();
+    else if (page === "sales") loadSales();
+    else if (page.startsWith("phase3-")) loadPhase3(page);
+    else if (page.startsWith("phase4-")) loadPhase4(page);
+    return true;
+  }
 
   async function refresh() {
     if (!await refreshFlag()) return false;
@@ -742,7 +972,7 @@ var ownerV2FeatureEnabled = false;
     return renderDashboard(box);
   }
   function logoutFromV2() {
-    stopCamera(); ownerV2FeatureEnabled = false;
+    stopCamera(); ownerV2FeatureEnabled = false; window.ownerV2ShellActive = false; window.ownerV2CurrentPage = "";
     document.querySelector(".app")?.classList.remove("owner-v2-active");
     return typeof window.logout === "function" ? window.logout() : false;
   }
@@ -756,8 +986,14 @@ var ownerV2FeatureEnabled = false;
   window.ownerV2Logout = logoutFromV2;
   window.ownerV2SetTab = setTab;
   window.ownerV2SetBranch = setBranch;
+  window.ownerV2RouteModule = routeManagementModule;
+  window.ownerV2CurrentPage = "";
+  window.ownerV2QrInventoryActive = () => window.ownerV2ShellActive === true && window.ownerV2CurrentPage === "qr-inventory";
+  window.ownerV2Back = () => navigateTo("");
+  window.ownerV2Exit = exitDashboard;
+  window.ownerV2HeaderBack = headerBack;
   window.ownerV2Navigate = navigateTo;
-  window.ownerV2OpenLegacy = openLegacy;
+
   window.ownerV2EditProduct = editProduct;
   window.ownerV2AdjustInventory = adjustInventory;
   window.ownerV2SaveReview = saveReviewLegacy;
@@ -787,6 +1023,8 @@ var ownerV2FeatureEnabled = false;
   window.ownerV2FulfillmentBranchChanged = phase3FulfillmentBranchChanged;
   window.ownerV2Phase3Status = phase3Status;
   window.ownerV2SetPhase3Period = phase3SetPeriod;
+  window.ownerV2SetOrderFilter = phase3SetOrderFilter;
+  window.ownerV2OpenOrder = phase3OpenOrder;
   window.ownerV2CreateExpense = phase3CreateExpense;
   window.ownerV2OpenCashRegister = phase3OpenCash;
   window.ownerV2CashMovement = phase3CashMovement;

@@ -58,6 +58,7 @@ let orderRenderCount = 0;
 const ownerDraftForm = { dataset: { shivanDraftDirty: "true" } };
 const ownerPanelContent = { querySelector: () => ownerDraftActive ? ownerDraftForm : null };
 const ownerSandbox = {
+  window: { ownerV2ShellActive: false },
   PRODUCTS_KEY: "shivan_shop_products", ADS_KEY: "shivan_shop_ads",
   OWNER_APPEARANCE_KEY: "shivan_shop_owner_appearance", OWNER_SMART_ALERTS_KEY: "shivan_shop_owner_alerts", SHOP_ONBOARDING_IMAGES_KEY: "shivan_shop_onboarding_images",
   OWNER_CATEGORIES_KEY: "shivan_shop_categories", OWNER_CATEGORY_META_KEY: "shivan_shop_category_meta",
@@ -89,6 +90,10 @@ assert.equal(ownerPanelRenderCount, 1, "the Owner panel refreshes once it is saf
 assert.equal(ownerSandbox.ownerPanelRefreshPending, false, "the deferred Owner refresh is cleared after redraw");
 ownerSandbox.applyRemote({ shop: {}, user: { shivan_shop_orders: "[]" } });
 assert.equal(orderRenderCount, 1, "a genuine order update refreshes the order list");
+ownerSandbox.window.ownerV2ShellActive = true;
+ownerSandbox.ownerProductMode = "form";
+ownerSandbox.ownerProductWorkflowId = "v2-unsaved-product";
+assert.equal(ownerSandbox.ownerPanelHasPendingWork(), true, "an unsaved product draft in the new dashboard prevents a background replacement");
 
 let shouldFail = true;
 let requestCount = 0;

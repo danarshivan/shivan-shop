@@ -129,11 +129,11 @@ const rootStyle = { scrollBehavior: "smooth" };
 const pendingFrames = [];
 const scrollCalls = [];
 let renderedProductId = null;
-const detailNavigation = runInNewContext(`${sourceFunction("readShopViewPosition")}\n${sourceFunction("restoreOwnerScrollPosition")}\n${sourceFunction("openOwnerInventoryProduct")}\n${sourceFunction("closeOwnerInventoryProductDetails")}\n({openOwnerInventoryProduct,closeOwnerInventoryProductDetails})`, {
+const detailNavigation = runInNewContext(`${sourceFunction("ownerInventoryIsCurrentPanel")}\n${sourceFunction("readShopViewPosition")}\n${sourceFunction("restoreOwnerScrollPosition")}\n${sourceFunction("openOwnerInventoryProduct")}\n${sourceFunction("closeOwnerInventoryProductDetails")}\n({openOwnerInventoryProduct,closeOwnerInventoryProductDetails})`, {
   isOwner: () => true, ownerPanel: "inventory", ownerInventorySelectedProductId: null, ownerInventoryListPosition: { windowY: 0, viewTop: 0, authTop: 0 }, products: productRecords,
   renderOwnerInventoryProductQrDetails: id => { renderedProductId = id; },
   document: { getElementById: id => ({ ownerView, ownerInventoryListView: detailList, ownerInventoryDetailView: detailView, ownerInventorySearch: searchInput, ownerInventoryStockFilter: stockFilter })[id] || null, documentElement: { scrollTop: 0, style: rootStyle }, body: { scrollTop: 0 } },
-  window: { scrollY: 684, scrollTo: (...args) => scrollCalls.push(args) }, requestAnimationFrame: callback => pendingFrames.push(callback),
+  window: { ownerV2QrInventoryActive: () => false, scrollY: 684, scrollTo: (...args) => scrollCalls.push(args) }, requestAnimationFrame: callback => pendingFrames.push(callback),
 });
 detailNavigation.openOwnerInventoryProduct("7");
 assert.equal(renderedProductId, 7);
